@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Atoshi",
+  "version": "0.1.0",
+  "description": "Atoshi's browser Sensor: tells the Atoshi app on this computer which page you are on. Nothing is sent anywhere else.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1DdwIp0dhzQJttC8bkCI6EYC3wOO4H5KF/zCBWhD6dx6NLZyBOuc3efNN4XPl8OibJLAfBnfmjg37NTwJ4DU2sPDmS0KQAy4N96FYlFqUNarbgCiynypfsqpyH0blWInPNzog4nJ3IBMxhCHcluXKdFlFcDnASm2alfq9ylV24YbZInPI5PZTIelW8XZnLuB3M1cFEjL08tWL9V/PEnRW04HHvxfDZjCyXUDZAU/sS1V/bDARBNZnxo6Lg5QT+52QxJHuD6FTH2/Ubqg0uM9mh9MatfSJ8weiBngbc0nYWeaydV3viqUYGTtYunMH/rhOkbWUpdpxgWtMUeV/4QJ9QIDAQAB",
+  "permissions": [
+    "tabs",
+    "webNavigation",
+    "nativeMessaging"
+  ],
+  "optional_permissions": [
+    "history"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "page.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://twitter.com/*"
+      ],
+      "js": [
+        "x.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Atoshi",
+    "default_popup": "popup.html"
+  }
+}

@@ -1,0 +1,24 @@
+[package]
+name = "atoshi-sensors-macos"
+description = "Atoshi Sensors for macOS."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+atoshi-core = { path = "../core" }
+# Blocks for NSNotificationCenter observers.
+block2 = "0.6"
+objc2 = "0.6"
+# NSWorkspace app-activation notifications and NSRunningApplication.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSWorkspace", "NSRunningApplication", "block2", "libc"] }
+# Accessibility: AXObserver and AXUIElement for window titles.
+objc2-application-services = { version = "0.3", default-features = false, features = ["std", "HIServices", "AXUIElement", "AXError", "libc"] }
+# CFRunLoop, CFString and CFDictionary for the run loop and AX options.
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFRunLoop", "CFString", "CFDictionary", "CFNumber", "CFBase"] }
+# Idle seconds and input counters (how many, never which keys).
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEventSource", "CGEventTypes"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSNotification", "NSOperation", "NSString", "NSDictionary", "NSObject", "block2"] }
+# Power assertions: is a video or call keeping the display awake?
+objc2-io-kit = { version = "0.3", default-features = false, features = ["std", "pwr_mgt", "libc"] }

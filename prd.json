@@ -1,0 +1,460 @@
+{
+  "product": "Atoshi",
+  "version": "v0 (hackBerlin, 24h)",
+  "goal": "Turn how the user browses into a private, on-device Twin: a tree of weighted nodes with Confidence heat that grows with use; let local AI Agents Ask it questions under Grants; show it as a Tree.",
+  "demo": "Backfill Brave history -> browse live (X feed, an article, a Break) -> an hour on X -> the X Mirror's Tree with Confidence heat -> Claude Code asks Atoshi, with a permission prompt -> Pause.",
+  "how_to_use": "Build steps in order. Take the first step whose status is not done, set it to in_progress, build it, and set it to done only when every acceptance criterion holds. Record surprises in notes. Terms: GLOSSARY.md. Rules that always hold: AGENTS.md invariants.",
+  "status_values": [
+    "todo",
+    "in_progress",
+    "done",
+    "cut"
+  ],
+  "cut_order": [
+    "P19",
+    "P17 polish (fall back to bars)",
+    "P13 Ledger summary"
+  ],
+  "never_cut": [
+    "P02",
+    "P03",
+    "P04",
+    "P06",
+    "P10",
+    "P12",
+    "P13 prompt",
+    "P14",
+    "P15",
+    "P16 Pause"
+  ],
+  "later": [
+    "Clip",
+    "Commands (zsh hook)",
+    "Findings and 'That's me / Not really' feedback",
+    "Masks and Cards",
+    "Firefox",
+    "Linux Sensors on Hyprland",
+    "own Qwen3-0.6B LoRA",
+    "X archive comparison"
+  ],
+  "steps": [
+    {
+      "id": "P01",
+      "title": "Workspace skeleton",
+      "why": "One repo an AI coding tool can navigate from the first minute.",
+      "scope": [
+        "Cargo workspace with crates core, sensors-macos, sensors-linux, atoshi",
+        "AGENTS.md, CLAUDE.md symlink, ARCHITECTURE.md, licenses",
+        "extension/, ui/, data/ with READMEs",
+        "invariant tests for an OS-neutral core"
+      ],
+      "acceptance": [
+        "cargo build has 0 warnings",
+        "cargo test passes core_depends_on_no_os_crate and core_opens_no_network_connection",
+        "`atoshi --help` prints usage"
+      ],
+      "depends_on": [],
+      "status": "done",
+      "notes": ""
+    },
+    {
+      "id": "P02",
+      "title": "Episode builder (core)",
+      "why": "Episodes are the unit Atoshi stores; every Lens reads them.",
+      "scope": [
+        "core::episode: turn a stream of Signals into Episodes",
+        "a new Episode starts on app focus, page change or window-title change",
+        "Break: no input for 180 s and nothing keeping the display awake closes the Episode and opens a Break Episode",
+        "split Episodes at 5 min into linked Episodes",
+        "merge Episodes under 5 s into the previous one",
+        "Metrics per Episode: duration, Attended Time, key/click/scroll counts",
+        "Signals are dropped once their Episode closes"
+      ],
+      "acceptance": [
+        "unit tests cover: focus change opens a new Episode; 3 min idle yields a Break; idle while display awake yields no Break; a 12 min stretch yields 3 linked Episodes; a 3 s flick merges into its neighbour; Attended Time excludes idle",
+        "Episode type holds no Signal and no raw text beyond app, title and URL"
+      ],
+      "depends_on": [
+        "P01"
+      ],
+      "status": "done",
+      "notes": "11 unit tests. Break detection splits only up to the last input, so a Break found at the 5-min mark still starts when the user left. A title or page that arrives just after the app fills in the open Episode instead of opening a new one."
+    },
+    {
+      "id": "P03",
+      "title": "macOS focus + window-title Sensor",
+      "why": "The first real Signals: which app and which window the user is in.",
+      "scope": [
+        "sensors-macos: app activation via NSWorkspace notifications",
+        "focused-window title via Accessibility (AXObserver), prompting for Accessibility once",
+        "one run-loop thread; push-driven, no polling",
+        "`atoshi` prints each closed Episode as one line"
+      ],
+      "acceptance": [
+        "switching apps (e.g. `osascript -e 'tell application \"Finder\" to activate'`) prints a new Episode line with the app name",
+        "with Accessibility granted, window-title changes appear in Episode lines",
+        "without Accessibility, Atoshi asks once and keeps working with app names only",
+        "idle CPU of `atoshi` stays at 0.0 % in `ps` over 30 s"
+      ],
+      "depends_on": [
+        "P02"
+      ],
+      "status": "done",
+      "notes": "All criteria hold: app switches print Episodes; window titles captured (iTerm2 has Accessibility; a bare binary inherits its terminal's grant); without Accessibility it asks once and keeps app names; idle CPU 0.0 %, RSS ~10.5 MB. Animated title glyphs (spinners) are stripped so one terminal stays one place."
+    },
+    {
+      "id": "P04",
+      "title": "macOS idle, display-awake and input-count Sensor",
+      "why": "Breaks and Attended Time need to know when the user is present.",
+      "scope": [
+        "idle seconds via CGEventSourceSecondsSinceLastEventType on one shared tick (>= 5 s, coalesced), only while active",
+        "display awake via IOPMCopyAssertionsStatus (PreventUserIdleDisplaySleep)",
+        "key, click and scroll counts via CGEventSourceCounterForEventType read at Episode boundaries; never which keys"
+      ],
+      "acceptance": [
+        "leaving the Mac untouched for 3 min produces a Break Episode",
+        "a playing YouTube video with no input produces no Break",
+        "Episode lines show non-zero key/click/scroll counts after typing and scrolling",
+        "no event tap is installed"
+      ],
+      "depends_on": [
+        "P03"
+      ],
+      "status": "in_progress",
+      "notes": "Verified: 3 min untouched -> Break (printed on shutdown flush); idle and display-awake read with no permission; no event tap. Waiting on the user: a playing video must prevent a Break, and typing/scrolling must show non-zero counts (counters may need Input Monitoring)."
+    },
+    {
+      "id": "P05",
+      "title": "Local socket and `atoshi native-host` relay",
+      "why": "The browser extension and Agents reach the app only through thin relays over a private local socket.",
+      "scope": [
+        "app listens on a Unix socket in the user's Atoshi folder (mode 0600)",
+        "native messaging framing: 4-byte native-endian length + UTF-8 JSON",
+        "`atoshi native-host` relays stdio <-> socket; also detects host mode when the browser launches it with a chrome-extension:// origin",
+        "`atoshi install-native-host <extension-id>` writes the host manifest into the NativeMessagingHosts folder of each installed Chromium-family browser (Brave, Brave Nightly, Chrome, Chromium)"
+      ],
+      "acceptance": [
+        "unit test: framing round-trips messages up to 1 MB",
+        "a scripted host session (write a framed JSON message to `atoshi native-host`) reaches the running app",
+        "manifests exist in the folder of each installed Chromium-family browser, with the right allowed_origins"
+      ],
+      "depends_on": [
+        "P02"
+      ],
+      "status": "done",
+      "notes": "Scripted native-host session reached the app; socket is 0600; second instance refused; host manifest installed for Brave, Brave Nightly, Chrome and Chromium with extension id hapmamkdmggkhcaengeoigjejnbgbgak (pinned by the manifest key). Ctrl-C/SIGTERM now flush open Episodes before exit."
+    },
+    {
+      "id": "P06",
+      "title": "Browser extension Sensor (Brave)",
+      "why": "Browsing is the focus; the browser knows the exact URL, title and how the user arrived.",
+      "scope": [
+        "extension/manifest.json (MV3, permissions: tabs, webNavigation, nativeMessaging; optional: history)",
+        "background.js: one connectNative port; tabs.onActivated/onUpdated and webNavigation transitions -> Page Signals",
+        "page.js content script: og:type, JSON-LD @type, word count, max scroll depth, video playing; one summary on pagehide/visibilitychange; no timers",
+        "app turns Page Signals into Episodes"
+      ],
+      "acceptance": [
+        "with the extension loaded unpacked in Brave, visiting three sites prints three Page Episodes with URL and title",
+        "a reload or redirect does not open a new Episode",
+        "page.js registers no timers (setInterval/setTimeout absent)"
+      ],
+      "depends_on": [
+        "P05"
+      ],
+      "status": "in_progress",
+      "notes": "Extension written (manifest with pinned key, background.js, page.js without timers). Live check needs the user to load extension/ unpacked in Brave."
+    },
+    {
+      "id": "P07",
+      "title": "Labels: Category, Content Type, Activity",
+      "why": "Turn URLs and apps into meaning with rules anyone can edit.",
+      "scope": [
+        "data/categories.tsv: a trimmed UT1 set mapped to our Categories",
+        "data/url-rules.tsv: URL patterns -> Content Type",
+        "data/topics.tsv: Topics taxonomy v2 with sensitive Topics marked Private",
+        "core::labels: Category by domain (Unclassified if unknown), Content Type by URL rules, Activity by app + Content Type"
+      ],
+      "acceptance": [
+        "unit tests: x.com/home -> Social, Feed, Scrolling; youtube.com/watch -> Video, Watching; github.com/a/b/pull/1 -> Code, Coding; unknown domain -> Unclassified",
+        "Episode lines show Category, Content Type and Activity",
+        "data files load with no new crate (plain TSV)"
+      ],
+      "depends_on": [
+        "P06"
+      ],
+      "status": "done",
+      "notes": "Data: 22,834 domains (UT1 social, press, audio-video, sports, webmail, chat, forums, dating->Private + ~150 curated), 69 URL rules, 38 apps, all plain TSV. Shopping/games/jobs/gambling UT1 lists (35-60k each) left for later. In URL rules only * is a wildcard; news articles by year/slug are detected in code. Live line: 'iTerm2 · grill with docs ⟨Work · Other · Coding⟩'."
+    },
+    {
+      "id": "P08",
+      "title": "Decision Model trait and Model2Vec Topic",
+      "why": "Topics from page titles, and the same interface later answers Agents' Asks.",
+      "scope": [
+        "core::decision: decide(state, question, options) -> probability per option",
+        "Model2Vec potion-base-8M implementation behind the trait",
+        "Topic per Episode title: top option and its margin"
+      ],
+      "acceptance": [
+        "unit test: 'Rust async explained' picks a programming Topic over Football",
+        "a title decision takes < 5 ms on the demo Mac",
+        "Topic appears in Episode lines; Private Topics are shown as Private"
+      ],
+      "depends_on": [
+        "P07"
+      ],
+      "status": "done",
+      "notes": "Model2Vec inference written in core (WordPiece + int8 rows, ~8 MB) instead of model2vec-rs, so no tokenizers/ndarray/HTTP crates. Topics v2 lacks programming, AI and science, so topics.tsv adds 24 Atoshi topics (ids >= 10000) and a keywords column; a small keyword boost settles close calls. No Topic for Feeds or native apps; site suffixes stripped from titles. Measured: < 5 ms per title; release binary 1.2 MB; RSS 12.6 MB with labels and model loaded."
+    },
+    {
+      "id": "P09",
+      "title": "Store: sealed daily files",
+      "why": "Only meaning persists, and nothing else on the machine can read it (ADR 0004).",
+      "scope": [
+        "one append-only file per day; each Episode sealed with XChaCha20-Poly1305",
+        "256-bit key created on first run and kept in the macOS Keychain",
+        "load a day range back for Lenses"
+      ],
+      "acceptance": [
+        "round-trip test: Episodes written then read back are equal",
+        "the day file contains no readable URL or title (grep finds none)",
+        "invariant test: the store API accepts Episodes only, never Signals"
+      ],
+      "depends_on": [
+        "P02"
+      ],
+      "status": "done",
+      "notes": "Live: today's 2026-11-26.sealed written; grep finds no titles; store.key 0600; episodes/ 0700 and day files 0600. Release builds on macOS keep the key in the Keychain (dev.atoshi/store-key, never replaced unless missing); debug builds use a 0600 key file because the Keychain re-prompts after every rebuild of an unsigned binary. Invariant test: store.rs never names Signal."
+    },
+    {
+      "id": "P10",
+      "title": "Lenses and the Twin representation",
+      "why": "Representation first: everything shown or answered reads from the Twin.",
+      "scope": [
+        "Lenses: Category share, Attended Time, Focus runs & breaks, Checks",
+        "Twin: tree You -> Category -> Topic -> site, each node with weight (Attended Time), evidence count and Confidence = evidence / (evidence + k)",
+        "Now (28 days) and Long-term views"
+      ],
+      "acceptance": [
+        "unit tests: Confidence rises with evidence and stays in [0, 1]; Category shares sum to 1 including Unclassified; a 20 s return to the same site counts as a Check",
+        "`atoshi twin` prints the tree with weights and Confidence"
+      ],
+      "depends_on": [
+        "P08",
+        "P09"
+      ],
+      "status": "done",
+      "notes": "core::twin builds the tree You -> Category -> Topic -> site with decayed weight, evidence and Confidence = evidence/(evidence+5); Now (28 d, 7-day half-life) and Long-term (90-day half-life); Lenses: Category share, Content Type share, Activity time, Focus runs & breaks, Checks. 'atoshi twin [--long]' prints the tree with Confidence as heat cells. Backfilled visits count 30 s each."
+    },
+    {
+      "id": "P11",
+      "title": "Backfill from Brave history",
+      "why": "The Twin starts with depth instead of empty.",
+      "scope": [
+        "extension asks for the optional history permission on request",
+        "sends the last 30 days of visits (url, title, time, transition) in batches",
+        "backfilled Episodes are marked as such, weighted by visits, with no input Metrics"
+      ],
+      "acceptance": [
+        "after Backfill, `atoshi twin` shows Categories and Topics from past browsing",
+        "reloads and redirects are collapsed",
+        "running Backfill twice does not double-count"
+      ],
+      "depends_on": [
+        "P10",
+        "P06"
+      ],
+      "status": "in_progress",
+      "notes": "App side verified with a synthetic batch in a temp ATOSHI_DATA_DIR: 5 of 7 visits stored (duplicate and brave:// skipped), resending stored 0, and 'atoshi twin --long' showed Social/Work/News/Entertainment with Topics (X thread 'Rust 2.0' -> Programming Languages, Guardian -> Soccer, GitHub PR -> Developer Tools & Open Source). The extension popup asks for the history permission on a click (browsers require a user gesture) and skips reload/subframe visits. Pending: the real click in Brave."
+    },
+    {
+      "id": "P12",
+      "title": "`atoshi mcp`: Ask and Read",
+      "why": "Agents use the Twin as answers, not data (ADR 0005).",
+      "scope": [
+        "minimal MCP server over stdio (initialize, tools/list, tools/call), relayed to the app",
+        "tool ask: question + 2..16 options or items to rank -> choice/ranking with rounded probabilities",
+        "tool read: part (taste, habits, x_mirror, time) at level coarse or detailed -> totals only"
+      ],
+      "acceptance": [
+        "`claude mcp add atoshi -- atoshi mcp` lists the tools in Claude Code",
+        "invariant test: no ask/read response contains a URL, domain, author handle or web text",
+        "more than 16 options is rejected"
+      ],
+      "depends_on": [
+        "P10",
+        "P05"
+      ],
+      "status": "in_progress",
+      "notes": "Verified with a scripted MCP client through 'atoshi mcp': initialize echoes the protocol version, tools/list gives ask and read, read taste/time return totals only, ask ranked 'What's new in Rust async' 0.70 > 'Bundesliga highlights' 0.30 > 'knitting' 0.00 on a synthetic Twin. Core invariant test: no read/ask response carries a URL, domain, author, title or Private time; >16 options is an error. Pending the user: 'claude mcp add atoshi -- <repo>/target/debug/atoshi mcp' in Claude Code (changes the user's Claude config)."
+    },
+    {
+      "id": "P13",
+      "title": "Grant prompt and Ledger",
+      "why": "Consent happens only in Atoshi's own prompt; every answer is accounted for.",
+      "scope": [
+        "identify the Agent by the parent process of `atoshi mcp` (path, code signature when present)",
+        "native prompt: who, what part and level, purpose, where the answer goes, the exact answer; Once / This session / Today / Always / Deny",
+        "daily question budget per Grant",
+        "hash-chained Ledger of every answer, sealed like the store"
+      ],
+      "acceptance": [
+        "the first Ask from Claude Code shows the prompt; Deny returns no data",
+        "'This session' expires when the Claude Code process exits",
+        "the 31st Ask in a day re-prompts",
+        "tampering with a Ledger entry is detected on load"
+      ],
+      "depends_on": [
+        "P12"
+      ],
+      "status": "in_progress",
+      "notes": "Verified live (debug test decision, temp data dir): deny returns 'The user declined to share this.' and is Ledgered as denied; 'this session' answers flow and the Ledger keeps each exact answer; the Agent is identified by the kernel (LOCAL_PEERPID on the relay, then its parent's path and code signature), and a direct socket connection that is not our relay is refused. Unit tests: nothing by default, Once used up, Session ends when the Agent exits, Today ends at midnight, the 31st answer of the day re-prompts, a removed or altered Ledger entry is detected. 'atoshi ledger' lists every answer. Pending the user: the real NSAlert prompt from Claude Code (Allow/Deny by hand)."
+    },
+    {
+      "id": "P14",
+      "title": "X adapter (content script on x.com)",
+      "why": "Learn from what the user actually sees and does on X, live.",
+      "scope": [
+        "extension/x.js: IntersectionObserver per post; viewable = >= 50 % visible for >= 1 s (video: >= 2 s playing)",
+        "per post in memory: author handle, format, text (for Topic only), surface",
+        "one capture-phase click listener for like, reply, repost, bookmark, follow, not interested, mute, block",
+        "selectors in one versioned table; mark the Sensor degraded if /home shows no posts for 10 s",
+        "one batch per Episode to the app; post text is never stored"
+      ],
+      "acceptance": [
+        "scrolling the X feed for 2 min yields an Episode with viewable-post count, Formats and actions",
+        "liking a post is counted once",
+        "grep of the store finds no post text"
+      ],
+      "depends_on": [
+        "P06",
+        "P08"
+      ],
+      "status": "in_progress",
+      "notes": "extension/x.js written: one IntersectionObserver per post (viewable = >= 50 % for >= 1 s continuous, 2 s for video), one capture-phase click listener (like, reply, repost, bookmark, share, follow, and the ... menu's not interested / mute / block / report), versioned SELECTORS table, degraded notice if /home shows no posts after 10 s, no timers; batches flush on page hide, X route change (from background webNavigation) or 40 viewable posts. App: each post's text picks a Topic in memory and is dropped; sealed X day files hold author, format, Topic, seen time and actions only (grep found no text or handles). Synthetic batch verified end to end. Pending: real scrolling on x.com in Brave."
+    },
+    {
+      "id": "P15",
+      "title": "X Mirror Lens",
+      "why": "From one hour on X, a picture of the user that keeps growing.",
+      "scope": [
+        "facets: Topic, Author affinity, Format, Engagement, Rhythm",
+        "per post v = log(1 + attended s) + sum of X's action weights / like weight, capped at +-10",
+        "Now (28 days, 7-day half-life) and Long-term (90-day half-life)",
+        "every node carries evidence and Confidence"
+      ],
+      "acceptance": [
+        "after an hour on X, `atoshi twin --x` shows all five facets with Confidence",
+        "Confidence of a facet rises between 10 min and 60 min of use",
+        "author handles stay out of every MCP response"
+      ],
+      "depends_on": [
+        "P14",
+        "P10"
+      ],
+      "status": "in_progress",
+      "notes": "core::x Mirror Lens: Topics, Authors, Formats, Engagement, Rhythm; per post v = ln(1 + seen s) + X action weights / like (capped +-10); Now 28 d / 7-day half-life and Long-term 90-day; every node has evidence and Confidence. 'atoshi twin --x' prints it; MCP read x_mirror returns Topics, Formats, Rhythm, actions per 100 posts and skim share, never authors (tested). Synthetic 60-post batch: Programming Languages led Topics, Cryptocurrency fell to 0 after 'not interested'. Pending: an hour of real use on x.com."
+    },
+    {
+      "id": "P16",
+      "title": "Menu bar and Pause",
+      "why": "One calm place to see Atoshi is on, and one switch to stop it.",
+      "scope": [
+        "NSStatusItem with status, today's Attended Time and a Pause toggle",
+        "Pause unregisters every Sensor at the source, drops the Episode in progress and tells the extension to stop sending",
+        "the timeline records a blank gap for the Paused span"
+      ],
+      "acceptance": [
+        "while Paused, switching apps and browsing produce no Signals (invariant test on the Sensor registry)",
+        "resuming starts a fresh Episode",
+        "the menu bar icon visibly changes when Paused"
+      ],
+      "depends_on": [
+        "P04",
+        "P06"
+      ],
+      "status": "done",
+      "notes": "Menu bar: ◉ 'Learning · <today's Attended Time> today' / ○ 'Paused: nothing is recorded', with Pause/Resume (⌘P), Open Twin, Quit. Pause stops every Sensor at its source (core Sensor registry; invariant test), drops the Episode in progress, tells the extension to stop sending, and the app drops anything still arriving. Live: switching to Finder while paused recorded nothing; resume opened a fresh Episode. 'atoshi pause | resume | status' drive the same switch (bindable to any hotkey tool or a Waybar module); a global hotkey inside Atoshi is left for later. Fixed on the way: a Break never starts before the Episode it ends; zero-length Episodes are dropped. Debug RSS with AppKit's menu bar loaded: 43 MB (P20 measures release)."
+    },
+    {
+      "id": "P17",
+      "title": "Dashboard: the Tree with Confidence heat",
+      "why": "Show the representation itself.",
+      "scope": [
+        "window with the system web view loading ui/index.html",
+        "Tree as SVG: thickness = Attended Time, heat = Confidence; Content Type filter; Now / Long-term toggle",
+        "the X Mirror's Tree beside it; the Ledger list",
+        "one theme file of colour and font variables"
+      ],
+      "acceptance": [
+        "opening the dashboard from the menu bar shows the live Twin",
+        "a branch with more evidence is visibly hotter",
+        "swapping the theme file changes colours with no code change"
+      ],
+      "depends_on": [
+        "P10",
+        "P15",
+        "P16"
+      ],
+      "status": "done",
+      "notes": "Menu bar 'Open Twin' opens a native window with the system web view (WKWebView) showing ui/index.html filled with a snapshot of the Twin (Now/Long-term), the X Mirror and the Ledger. Tree as SVG: thickness = Attended Time (Mirror: relative to siblings, since its facets measure different things), heat = Confidence; Content Type filter chips; columns sized to their labels. A theme is one CSS file; theme.css in the data folder replaces the default (tested). Checked visually with 'atoshi snapshot <png>', which renders the page in the same WebKit view offscreen (headless Brave cannot screenshot on this Mac)."
+    },
+    {
+      "id": "P18",
+      "title": "Export",
+      "why": "The user owns the data and can take it to a frontier model.",
+      "scope": [
+        "export a chosen folder: twin.md, episodes.jsonl, README.md describing every field",
+        "options off by default: domains, X authors, Private time"
+      ],
+      "acceptance": [
+        "default export contains no domain or author handle",
+        "README.md documents every field in episodes.jsonl"
+      ],
+      "depends_on": [
+        "P10"
+      ],
+      "status": "done",
+      "notes": "'atoshi export <folder> [--domains] [--authors] [--private]' writes twin.md (readable summary for a frontier model), episodes.jsonl, x_posts.jsonl and README.md. Tests: a default export names no site, author or Private time; flags add sites and authors; the README documents every exported field. Live export of the synthetic Twin: grep for sites/handles found 0. Exported files are plain text and say so."
+    },
+    {
+      "id": "P19",
+      "title": "Tier-2 Decision Model (unknown-site Category)",
+      "why": "SemIf-style letter logits for the cases rules and Model2Vec cannot settle (ADR 0003).",
+      "scope": [
+        "llama-cpp-2 behind the Decision Model trait",
+        "stock Qwen3-0.6B or Qwen3.5-4B, chosen by a ~100-example eval",
+        "batched, cached per domain, loaded on demand, unloaded after 60 s"
+      ],
+      "acceptance": [
+        "eval accuracy on the 100 public examples is recorded in notes",
+        "resident memory returns to baseline after unload"
+      ],
+      "depends_on": [
+        "P08"
+      ],
+      "status": "cut",
+      "notes": "Cut for v0, as planned (first to cut): llama-cpp-2 needs cmake (not installed) and a ~0.5 GB model download. Tiers 0-1 (rules + Model2Vec) answer everything today; the Decision Model trait is ready for the letter-logit tier."
+    },
+    {
+      "id": "P20",
+      "title": "Budget, README and demo rehearsal",
+      "why": "Prove it is light, and make the demo repeatable.",
+      "scope": [
+        "measure RSS, average CPU and wakeups against the budget in plan.md",
+        "README.md: what Atoshi is, install, permissions, run the demo",
+        "rehearse the demo end to end"
+      ],
+      "acceptance": [
+        "measured numbers are recorded in notes and meet the budget, or the gap is named",
+        "a fresh clone can follow README.md to the demo"
+      ],
+      "depends_on": [
+        "P17",
+        "P13"
+      ],
+      "status": "in_progress",
+      "notes": "Release build measured over 70 s in a temp data dir: binary 1.7 MB; physical footprint 23 MB (top MEM) including the ~10 MB Model2Vec table and AppKit's menu bar, RSS 38 MB (counts shared framework pages); CPU 0.11 s in 70 s including start-up (~0.16 %, 0.0 % idle); ~2 idle wakeups in 60 s (~0.03/s). Capture alone fits the 15 MB budget; the whole app with the model and menu bar is 23 MB. README.md written (install, permissions, commands, Agent setup, demo). Pending: the demo rehearsed end to end by the user."
+    }
+  ]
+}

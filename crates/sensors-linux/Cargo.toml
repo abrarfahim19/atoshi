@@ -1,0 +1,9 @@
+[package]
+name = "atoshi-sensors-linux"
+description = "Atoshi Sensors for Linux (Hyprland first)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

@@ -1,0 +1,40 @@
+# Native app → Category and Activity. Columns: app id (macOS bundle id or Linux window class), Category, Activity.
+# Browsers are not listed: in a browser, the page decides.
+com.apple.Terminal	Work	Coding
+com.googlecode.iterm2	Work	Coding
+com.mitchellh.ghostty	Work	Coding
+dev.warp.Warp-Stable	Work	Coding
+net.kovidgoyal.kitty	Work	Coding
+org.alacritty	Work	Coding
+com.microsoft.VSCode	Work	Coding
+com.todesktop.230313mzl4w4u92	Work	Coding
+dev.zed.Zed	Work	Coding
+com.apple.dt.Xcode	Work	Coding
+com.jetbrains.intellij	Work	Coding
+com.jetbrains.rustrover	Work	Coding
+com.sublimetext.4	Work	Coding
+com.apple.Notes	Work	Writing
+md.obsidian	Work	Writing
+notion.id	Work	Writing
+com.microsoft.Word	Work	Writing
+com.apple.iWork.Pages	Work	Writing
+com.apple.TextEdit	Work	Writing
+com.ulyssesapp.mac	Work	Writing
+com.tinyspeck.slackmacgap	Communication	Messaging
+com.hnc.Discord	Communication	Messaging
+net.whatsapp.WhatsApp	Communication	Messaging
+com.apple.MobileSMS	Communication	Messaging
+ru.keepcoder.Telegram	Communication	Messaging
+com.apple.mail	Communication	Messaging
+com.microsoft.Outlook	Communication	Messaging
+com.microsoft.teams2	Communication	Messaging
+us.zoom.xos	Communication	Messaging
+com.apple.TV	Entertainment	Watching
+com.spotify.client	Entertainment	
+kitty	Work	Coding
+Alacritty	Work	Coding
+foot	Work	Coding
+code	Work	Coding
+obsidian	Work	Writing
+Slack	Communication	Messaging
+discord	Communication	Messaging

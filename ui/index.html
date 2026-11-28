@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atoshi</title>
+<style>
+/*ATOSHI_THEME*/
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+main { max-width: 1180px; margin: 0 auto; padding: 28px 32px 48px; }
+header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 22px; }
+h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; }
+.sub { color: var(--muted); }
+.spacer { flex: 1; }
+.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--panel); }
+.toggle button { border: 0; background: none; color: var(--muted); font: inherit; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
+.toggle button.on { background: var(--fg); color: var(--bg); }
+.grid { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+#tree, #mirror { overflow-x: auto; }
+.legend { color: var(--muted); font-size: 12px; display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+.heat { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--cool), var(--warm)); display: inline-block; vertical-align: middle; }
+svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+svg text { fill: var(--fg); font: 12px var(--font); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
+svg text.weight { fill: var(--muted); font-size: 11px; }
+.bar { display: grid; grid-template-columns: 110px 1fr 40px; gap: 8px; align-items: center; margin: 6px 0; }
+.bar .track { display: block; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar .fill { display: block; height: 100%; background: var(--fg); border-radius: 3px; }
+.bar .n { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.stat:last-child { border-bottom: 0; }
+.stat span:last-child { font-variant-numeric: tabular-nums; }
+section { margin-top: 20px; }
+.ledger { list-style: none; margin: 0; padding: 0; }
+.ledger li { display: grid; grid-template-columns: 70px 140px 1fr 90px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ledger li:last-child { border-bottom: 0; }
+.denied { color: var(--muted); }
+.empty { color: var(--muted); padding: 24px 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.chips button { border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; cursor: pointer; }
+.chips button.on { color: var(--fg); border-color: var(--fg); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Atoshi</h1>
+    <span class="sub">Your Twin, built on this Mac</span>
+    <span class="spacer"></span>
+    <span class="toggle"><button data-view="now" class="on">Now</button><button data-view="long">Long-term</button></span>
+  </header>
+
+  <div class="grid">
+    <div class="panel">
+      <h2>Tree</h2>
+      <div class="legend"><span>thickness = time</span><span>warmth = how sure <span class="heat"></span></span></div>
+      <div class="chips" id="filters"></div>
+      <div id="tree"></div>
+    </div>
+    <div>
+      <div class="panel"><h2>Where time goes</h2><div id="shares"></div></div>
+      <section class="panel"><h2>Rhythm</h2><div id="habits"></div></section>
+    </div>
+  </div>
+
+  <section class="panel"><h2>X Mirror</h2><div id="mirror"></div></section>
+  <section class="panel"><h2>Ledger · what Agents received</h2><ul class="ledger" id="ledger"></ul></section>
+</main>
+
+<script>
+/*ATOSHI_DATA*/
+const data = window.ATOSHI;
+const NS = "http://www.w3.org/2000/svg";
+const MAX_CHILDREN = 7;
+
+function el(name, attrs = {}, parent) {
+  const node = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  parent?.appendChild(node);
+  return node;
+}
+
+// Confidence as warmth: mix the theme's cool and warm colours.
+const heat = (c) => `color-mix(in oklch, var(--warm) ${Math.round(c * 100)}%, var(--cool))`;
+
+function trim(node) {
+  const children = (node.children || []).slice(0, MAX_CHILDREN).map(trim);
+  const rest = (node.children || []).length - children.length;
+  if (rest > 0) children.push({ name: `+${rest} more`, weight: 0, confidence: 0, label: "", children: [], more: true });
+  return { ...node, children };
+}
+
+// scale "root": thickness is a share of the whole (the Twin, one unit: time).
+// scale "siblings": thickness is relative to the biggest sibling (the Mirror's
+// facets measure different things).
+function drawTree(container, root, scale = "root") {
+  container.textContent = "";
+  if (!root || !root.children?.length) {
+    container.innerHTML = '<div class="empty">Nothing yet. Browse a little, or build your Twin from history in the extension.</div>';
+    return;
+  }
+  root = trim(root);
+  const row = 26, pad = 10, charWidth = 6.6;
+  // Each column is as wide as its longest label.
+  const widths = [];
+  (function measure(node, d) {
+    const text = node.name.length + (node.label ? node.label.length + 2 : 0);
+    widths[d] = Math.max(widths[d] ?? 0, text * charWidth + 40);
+    node.children.forEach((c) => measure(c, d + 1));
+  })(root, 0);
+  const columnX = widths.map((_, d) => widths.slice(0, d).reduce((a, b) => a + b, 0));
+  let leaves = 0;
+  (function place(node, d) {
+    if (!node.children.length) node.y = leaves++ * row;
+    else { node.children.forEach((c) => place(c, d + 1)); node.y = node.children.reduce((s, c) => s + c.y, 0) / node.children.length; }
+    node.x = columnX[d];
+  })(root, 0);
+  const width = widths.reduce((a, b) => a + b, 0) + pad;
+  const height = leaves * row + row;
+  const svg = el("svg", { viewBox: `-${pad} -${row / 2} ${width} ${height}`, width, height }, container);
+  const stroke = (node, parent) => {
+    if (node.more) return 1;
+    const base = scale === "siblings" ? Math.max(...parent.children.map((c) => c.weight), 1e-9) : Math.max(root.weight, 1e-9);
+    return 1.25 + 9 * Math.sqrt(Math.max(node.weight, 0) / base);
+  };
+  (function draw(node) {
+    for (const child of node.children) {
+      const mid = (node.x + child.x) / 2;
+      el("path", {
+        d: `M${node.x},${node.y} C${mid},${node.y} ${mid},${child.y} ${child.x},${child.y}`,
+        fill: "none", "stroke-linecap": "round", style: `stroke:${heat(child.confidence)}`,
+        "stroke-width": stroke(child, node), opacity: child.more ? 0.4 : 0.9,
+      }, svg);
+      draw(child);
+    }
+    el("circle", { cx: node.x, cy: node.y, r: node.more ? 2 : 3.5, style: `fill:${heat(node.confidence)}` }, svg);
+    const label = el("text", { x: node.x + 9, y: node.y + 4 }, svg);
+    label.textContent = node.name;
+    if (node.label) {
+      const weight = el("tspan", { class: "weight", dx: 6 }, label);
+      weight.textContent = node.label;
+    }
+    const tip = el("title", {}, label);
+    tip.textContent = `${node.name}${node.label ? `: ${node.label}` : ""} · sure ${(node.confidence * 100).toFixed(0)}%`;
+  })(root);
+}
+
+function bars(container, rows, unit) {
+  container.innerHTML = rows.length ? "" : '<div class="empty">—</div>';
+  const max = Math.max(...rows.map((r) => r[1]), 1e-9);
+  for (const [name, value] of rows) {
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    bar.innerHTML = `<span></span><span class="track"><span class="fill"></span></span><span class="n"></span>`;
+    bar.children[0].textContent = name;
+    bar.querySelector(".fill").style.width = `${(value / max) * 100}%`;
+    bar.querySelector(".n").textContent = unit === "%" ? `${Math.round(value * 100)}%` : `${Math.round(value)}m`;
+    container.appendChild(bar);
+  }
+}
+
+let current = { view: "now", filter: "All" };
+
+function renderTree() {
+  const { view, filter } = current;
+  const tree = filter === "All" ? data.views[view].tree : data.filters[filter]?.[view];
+  drawTree(document.getElementById("tree"), tree);
+  const chips = document.getElementById("filters");
+  chips.textContent = "";
+  for (const name of ["All", ...Object.keys(data.filters)]) {
+    const chip = document.createElement("button");
+    chip.textContent = name;
+    chip.classList.toggle("on", name === filter);
+    chip.addEventListener("click", () => { current.filter = name; renderTree(); });
+    chips.appendChild(chip);
+  }
+}
+
+function render(view) {
+  current.view = view;
+  const twin = data.views[view];
+  renderTree();
+  bars(document.getElementById("shares"), twin.categories, "%");
+  const habits = document.getElementById("habits");
+  habits.innerHTML = "";
+  for (const [name, value] of [
+    ["Median focus run", `${twin.focus.median_minutes} min`],
+    ["Longest focus run", `${twin.focus.longest_minutes} min`],
+    ["Breaks", twin.focus.breaks],
+    ["Checks", twin.checks],
+  ]) {
+    const stat = document.createElement("div");
+    stat.className = "stat";
+    stat.innerHTML = "<span></span><span></span>";
+    stat.children[0].textContent = name;
+    stat.children[1].textContent = value;
+    habits.appendChild(stat);
+  }
+  drawTree(document.getElementById("mirror"), data.mirror[view], "siblings");
+  for (const button of document.querySelectorAll(".toggle button")) button.classList.toggle("on", button.dataset.view === view);
+}
+
+for (const button of document.querySelectorAll(".toggle button")) button.addEventListener("click", () => render(button.dataset.view));
+
+const ledger = document.getElementById("ledger");
+if (!data.ledger.length) ledger.innerHTML = '<li class="empty">No Agent has asked yet.</li>';
+for (const entry of data.ledger) {
+  const li = document.createElement("li");
+  li.innerHTML = "<span></span><span></span><span></span><span></span>";
+  li.children[0].textContent = entry.time;
+  li.children[1].textContent = entry.agent;
+  li.children[2].textContent = `${entry.what}${entry.purpose ? ` · ${entry.purpose}` : ""}`;
+  li.children[3].textContent = entry.answered ? "answered" : "denied";
+  if (!entry.answered) li.classList.add("denied");
+  ledger.appendChild(li);
+}
+
+render("now");
+</script>
+</body>
+</html>

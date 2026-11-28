@@ -1,0 +1,27 @@
+/* Atoshi default theme. A theme is only these variables; copy this file to
+   your Atoshi data folder as theme.css to make your own. */
+:root {
+  --font: ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --bg: #f7f6f3;
+  --panel: #ffffff;
+  --fg: #1d1d1f;
+  --muted: #86868b;
+  --line: #e6e4df;
+  --cool: #b9c4cf;   /* little evidence yet */
+  --warm: #e8590c;   /* sure */
+  --accent: #1d1d1f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111113;
+    --panel: #19191c;
+    --fg: #ececee;
+    --muted: #8a8a91;
+    --line: #2a2a2f;
+    --cool: #3b4350;
+    --warm: #ff8a3d;
+    --accent: #ececee;
+  }
+}

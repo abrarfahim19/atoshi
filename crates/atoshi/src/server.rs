@@ -1,0 +1,146 @@
+//! The app's private local socket. Relays connect here; nothing listens on
+//! the network.
+
+use std::fs;
+use std::io;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::Mutex;
+use std::sync::atomic::Ordering;
+use std::time::SystemTime;
+
+use atoshi_core::sensor::Sensor;
+
+use serde_json::Value;
+
+use crate::relay::{read_frame, write_frame};
+use crate::{Event, Events, PAUSED, browser, paths};
+
+/// Connected browser extensions, to tell them when Atoshi pauses.
+static BROWSERS: Mutex<Vec<UnixStream>> = Mutex::new(Vec::new());
+
+/// The browser extension as a Sensor: stopping it tells every connected
+/// extension to stop sending; frames that still arrive are dropped.
+pub struct BrowserSensor {
+    running: bool,
+}
+
+impl BrowserSensor {
+    pub fn new() -> Self {
+        Self { running: false }
+    }
+}
+
+impl Sensor for BrowserSensor {
+    fn name(&self) -> &'static str {
+        "browser"
+    }
+
+    fn start(&mut self) {
+        tell_browsers(false);
+        self.running = true;
+    }
+
+    fn stop(&mut self) {
+        tell_browsers(true);
+        self.running = false;
+    }
+
+    fn running(&self) -> bool {
+        self.running
+    }
+}
+
+/// `atoshi pause | resume | status`: switches Pause on the main thread, as the menu does.
+fn control(mut stream: UnixStream) {
+    let Ok(Some(frame)) = read_frame(&mut stream) else { return };
+    let command = serde_json::from_slice::<Value>(&frame)
+        .ok()
+        .and_then(|message| message.get("command").and_then(Value::as_str).map(String::from));
+    let paused = match command.as_deref() {
+        #[cfg(target_os = "macos")]
+        Some(command @ ("pause" | "resume")) => {
+            let pause = command == "pause";
+            let (send, receive) = std::sync::mpsc::channel();
+            dispatch2::DispatchQueue::main().exec_async(move || {
+                let _ = send.send(crate::menubar::set_paused(pause));
+            });
+            receive.recv().unwrap_or(pause)
+        }
+        _ => PAUSED.load(Ordering::SeqCst),
+    };
+    let reply = serde_json::json!({"paused": paused}).to_string();
+    let _ = write_frame(&mut stream, reply.as_bytes());
+}
+
+fn tell_browsers(paused: bool) {
+    let message = serde_json::json!({"type": "pause", "paused": paused}).to_string();
+    if let Ok(mut browsers) = BROWSERS.lock() {
+        browsers.retain_mut(|stream| write_frame(stream, message.as_bytes()).is_ok());
+    }
+}
+
+/// Starts accepting relay connections on a background thread.
+pub fn serve(events: Events) -> io::Result<()> {
+    let path = paths::socket();
+    if let Some(dir) = path.parent() {
+        fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    }
+    if path.exists() {
+        if UnixStream::connect(&path).is_ok() {
+            return Err(io::Error::new(io::ErrorKind::AddrInUse, "Atoshi is already running"));
+        }
+        fs::remove_file(&path)?;
+    }
+    let listener = UnixListener::bind(&path)?;
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let events = events.clone();
+            std::thread::spawn(move || handle(stream, events));
+        }
+    });
+    Ok(())
+}
+
+fn handle(mut stream: UnixStream, events: Events) {
+    let Ok(Some(hello)) = read_frame(&mut stream) else { return };
+    let relay = serde_json::from_slice::<Value>(&hello)
+        .ok()
+        .and_then(|hello| hello.get("relay").and_then(Value::as_str).map(String::from));
+    match relay.as_deref() {
+        Some("native-host") => {}
+        Some("mcp") => return crate::mcp::serve(stream),
+        Some("control") => return control(stream),
+        _ => return,
+    }
+    eprintln!("atoshi: browser connected");
+    if let (Ok(mut writer), Ok(mut browsers)) = (stream.try_clone(), BROWSERS.lock()) {
+        let state = serde_json::json!({"type": "pause", "paused": PAUSED.load(Ordering::SeqCst)}).to_string();
+        if write_frame(&mut writer, state.as_bytes()).is_ok() {
+            browsers.push(writer);
+        }
+    }
+    while let Ok(Some(frame)) = read_frame(&mut stream) {
+        if PAUSED.load(Ordering::SeqCst) {
+            continue;
+        }
+        if frame.starts_with(br#"{"type":"x_degraded""#) {
+            eprintln!("atoshi: the X adapter sees no posts on x.com/home; X may have renamed its hooks (extension/x.js SELECTORS)");
+            continue;
+        }
+        let event = if let Some(visits) = browser::backfill(&frame) {
+            Some(Event::Backfill(visits))
+        } else if let Some((surface, posts)) = browser::x_batch(&frame) {
+            Some(Event::X { surface, posts })
+        } else {
+            browser::signal(&frame, SystemTime::now()).map(Event::Signal)
+        };
+        if let Some(event) = event
+            && events.send(event).is_err()
+        {
+            return;
+        }
+    }
+    eprintln!("atoshi: browser disconnected");
+}

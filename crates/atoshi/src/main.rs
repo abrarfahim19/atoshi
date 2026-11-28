@@ -1,0 +1,325 @@
+//! The one Atoshi binary. `atoshi` runs the app; `atoshi mcp` and
+//! `atoshi native-host` are thin relays to it that Agents and the browser launch.
+
+mod access;
+mod agent;
+mod browser;
+mod consent;
+#[cfg(target_os = "macos")]
+mod dashboard;
+mod data;
+mod export;
+mod install;
+mod key;
+mod ledger_cmd;
+mod mcp;
+#[cfg(target_os = "macos")]
+mod menubar;
+mod paths;
+mod relay;
+mod server;
+mod show;
+#[cfg(target_os = "macos")]
+mod snapshot;
+mod stop;
+mod twin_cmd;
+mod view;
+
+use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant, SystemTime};
+
+use atoshi_core::x::{XBatch, XLog, XPost};
+use atoshi_core::{Episode, EpisodeBuilder, Record, Rules, Signal, Source, Store};
+
+const USAGE: &str = "usage: atoshi [pause | resume | status | twin [--long] [--x] | ledger | page <file.html> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
+
+/// How often presence is sampled and held Episodes are released (≤ 0.1 wakeups/s).
+const TICK: Duration = Duration::from_secs(10);
+
+/// While true, every Sensor is off and anything still arriving is dropped.
+pub static PAUSED: AtomicBool = AtomicBool::new(false);
+
+/// What the Episode thread receives.
+pub enum Event {
+    /// The user paused Atoshi: drop the Episode in progress.
+    Pause,
+    Resume,
+    Signal(Signal),
+    /// Past visits from the browser's history (Backfill).
+    Backfill(Vec<browser::Visit>),
+    /// Posts seen on X since the last batch.
+    X { surface: String, posts: Vec<browser::SeenPost> },
+    /// Ctrl-C or SIGTERM: close every open Episode, then exit.
+    Stop,
+}
+
+pub type Events = Sender<Event>;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        None => app(),
+        Some("mcp") => mcp::relay(),
+        Some("native-host") => relay::native_host(),
+        // Browsers start the host with the caller's origin (Chrome) or manifest path (Firefox).
+        Some(origin) if origin.starts_with("chrome-extension://") || origin.ends_with(".json") => {
+            relay::native_host()
+        }
+        Some("install-native-host") => install::native_host(args.get(1).map(String::as_str)),
+        Some("twin") => twin_cmd::run(&args[1..]),
+        Some("ledger") => ledger_cmd::run(),
+        Some("page") => write_page(args.get(1)),
+        #[cfg(target_os = "macos")]
+        Some("snapshot") => snapshot::run(&args[1..]),
+        Some("export") => export::run(&args[1..]),
+        Some(command @ ("pause" | "resume" | "status")) => relay::control(command),
+        Some("-h" | "--help") => {
+            println!("{USAGE}");
+            ExitCode::SUCCESS
+        }
+        Some(other) => {
+            eprintln!("atoshi: unknown command `{other}`\n{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn app() -> ExitCode {
+    let Some(mtm) = objc2::MainThreadMarker::new() else {
+        eprintln!("atoshi: the app must run on the main thread");
+        return ExitCode::FAILURE;
+    };
+    let store = match key::store_key().and_then(|key| Store::open(paths::data_dir().join("episodes"), &key)) {
+        Ok(store) => store,
+        Err(error) => {
+            eprintln!("atoshi: cannot open the store: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let x_log = match key::store_key().and_then(|key| XLog::open(paths::data_dir().join("x"), &key)) {
+        Ok(log) => log,
+        Err(error) => {
+            eprintln!("atoshi: cannot open the X log: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (events, receiver) = std::sync::mpsc::channel::<Event>();
+    std::thread::spawn(move || build_episodes(receiver, store, x_log));
+    stop::on_stop(events.clone());
+    if let Err(error) = server::serve(events.clone()) {
+        eprintln!("atoshi: {error}");
+        return ExitCode::FAILURE;
+    }
+    data::labels();
+    data::topic_model();
+    // A menu-bar app with no Dock icon; it also shows Atoshi's own permission prompts.
+    let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+    app.setActivationPolicy(objc2_app_kit::NSApplicationActivationPolicy::Accessory);
+    if !atoshi_sensors_macos::accessibility_trusted(true) {
+        eprintln!(
+            "atoshi: recording app names only until Accessibility is granted \
+             (System Settings › Privacy & Security › Accessibility)"
+        );
+    }
+    let focus_events = events.clone();
+    let sensors = atoshi_core::sensor::Sensors::start(vec![
+        Box::new(atoshi_sensors_macos::FocusSensor::new(move |signal| {
+            let _ = focus_events.send(Event::Signal(signal));
+        })),
+        Box::new(server::BrowserSensor::new()),
+    ]);
+    menubar::install(mtm, sensors, events);
+    app.run();
+    ExitCode::SUCCESS
+}
+
+#[cfg(not(target_os = "macos"))]
+fn app() -> ExitCode {
+    eprintln!("atoshi: Linux Sensors are not built yet (prd.json)");
+    ExitCode::FAILURE
+}
+
+/// `atoshi page <file.html>`: writes the dashboard page to a file, e.g. to
+/// open it in a browser where there is no native window yet.
+fn write_page(path: Option<&String>) -> ExitCode {
+    let Some(path) = path else {
+        eprintln!("usage: atoshi page <file.html>");
+        return ExitCode::from(2);
+    };
+    match view::current_page().and_then(|html| std::fs::write(path, html).map_err(|e| e.to_string())) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("atoshi page: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Turns Signals into Episodes. Presence is sampled on one shared tick,
+/// whether or not other Signals keep arriving.
+fn build_episodes(events: Receiver<Event>, store: Store, x_log: XLog) {
+    let mut builder = EpisodeBuilder::new(Rules::default());
+    let mut today = Today::from_store(&store);
+    today.show();
+    #[cfg(target_os = "macos")]
+    let mut presence = atoshi_sensors_macos::Presence::new();
+    let mut next_tick = Instant::now();
+    loop {
+        let mut closed = match events.recv_timeout(next_tick.saturating_duration_since(Instant::now())) {
+            Ok(Event::Signal(signal)) if !PAUSED.load(Ordering::SeqCst) => builder.push(signal),
+            Ok(Event::Signal(_)) => Vec::new(),
+            Ok(Event::Pause) => {
+                println!("{} Paused: the Episode in progress was dropped", show::clock(SystemTime::now()));
+                builder.pause()
+            }
+            Ok(Event::Resume) => {
+                println!("{} Resumed", show::clock(SystemTime::now()));
+                Vec::new()
+            }
+            Ok(Event::Backfill(visits)) => {
+                backfill(&store, visits);
+                Vec::new()
+            }
+            Ok(Event::X { surface, posts }) => {
+                keep_x(&x_log, surface, posts);
+                Vec::new()
+            }
+            Ok(Event::Stop) => {
+                keep(&store, builder.flush(SystemTime::now()), &mut today);
+                std::process::exit(0);
+            }
+            Err(RecvTimeoutError::Timeout) => Vec::new(),
+            Err(RecvTimeoutError::Disconnected) => return,
+        };
+        if Instant::now() >= next_tick {
+            #[cfg(target_os = "macos")]
+            for signal in presence.sample().into_iter().filter(|_| !PAUSED.load(Ordering::SeqCst)) {
+                closed.extend(builder.push(signal));
+            }
+            closed.extend(builder.tick(SystemTime::now()));
+            next_tick = Instant::now() + TICK;
+        }
+        keep(&store, closed, &mut today);
+    }
+}
+
+/// Today's Attended Time, for the menu bar.
+struct Today {
+    day: (i32, i32),
+    attended: Duration,
+}
+
+impl Today {
+    fn from_store(store: &Store) -> Self {
+        let now = SystemTime::now();
+        let day = show::local_day(now);
+        let attended = store
+            .read(now - Duration::from_secs(86_400), now + Duration::from_secs(1))
+            .unwrap_or_default()
+            .iter()
+            .filter(|record| record.source == Source::Live && show::local_day(record.episode.start) == day)
+            .map(|record| record.episode.metrics.attended)
+            .sum();
+        Self { day, attended }
+    }
+
+    fn add(&mut self, episode: &Episode) {
+        let day = show::local_day(episode.start);
+        if day != self.day {
+            *self = Self { day, attended: Duration::ZERO };
+        }
+        self.attended += episode.metrics.attended;
+    }
+
+    fn show(&self) {
+        #[cfg(target_os = "macos")]
+        {
+            let attended = self.attended;
+            dispatch2::DispatchQueue::main().exec_async(move || menubar::set_today(attended));
+        }
+    }
+}
+
+/// Seals a batch of posts seen on X. Each post's text picks its Topic here,
+/// in memory, and is dropped.
+fn keep_x(x_log: &XLog, surface: String, seen: Vec<browser::SeenPost>) {
+    let now = SystemTime::now();
+    let posts: Vec<XPost> = seen
+        .into_iter()
+        .map(|post| {
+            let topic = data::topic_model()
+                .filter(|_| post.viewable && !post.text.trim().is_empty())
+                .and_then(|(model, topics)| topics.guess(model, &post.text))
+                .filter(|guess| !guess.topic.private)
+                .map(|guess| guess.topic.path.clone());
+            XPost { author: post.author, format: post.format, topic, seen: post.visible, viewable: post.viewable, actions: post.actions }
+        })
+        .collect();
+    let viewable = posts.iter().filter(|p| p.viewable).count();
+    let actions: usize = posts.iter().map(|p| p.actions.len()).sum();
+    println!("{} X · {surface}: {} posts seen, {viewable} long enough to count, {actions} actions", show::clock(now), posts.len());
+    let batch = XBatch { at: now, hour: show::local_hour(now), surface, posts };
+    if let Err(error) = x_log.append(&batch) {
+        eprintln!("atoshi: could not store an X batch: {error}");
+    }
+}
+
+/// Stores past visits as backfilled Records, skipping any already stored.
+fn backfill(store: &Store, visits: Vec<browser::Visit>) {
+    let (Some(from), Some(to)) = (visits.iter().map(|v| v.at).min(), visits.iter().map(|v| v.at).max()) else { return };
+    let mut seen: std::collections::HashSet<(String, SystemTime)> = store
+        .read(from, to + Duration::from_millis(1))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|record| record.source == Source::Backfill)
+        .filter_map(|record| match record.episode.kind {
+            atoshi_core::EpisodeKind::Active(place) => Some((place.url?, record.episode.start)),
+            atoshi_core::EpisodeKind::Break => None,
+        })
+        .collect();
+    let mut stored = 0;
+    for visit in visits {
+        if !seen.insert((visit.url.clone(), visit.at)) {
+            continue;
+        }
+        let place = atoshi_core::Place {
+            app_id: "com.brave.Browser".into(),
+            app_name: "Brave Browser".into(),
+            title: Some(visit.title),
+            url: Some(visit.url),
+        };
+        let episode = Episode {
+            start: visit.at,
+            end: visit.at,
+            kind: atoshi_core::EpisodeKind::Active(place),
+            continued: false,
+            metrics: atoshi_core::Metrics::default(),
+        };
+        let (label, topic) = data::meaning(&episode);
+        if store.append(&Record { episode, label, topic, source: Source::Backfill }).is_ok() {
+            stored += 1;
+        }
+    }
+    eprintln!("atoshi: backfilled {stored} visits");
+}
+
+/// Seals each closed Episode with its meaning into the store, and prints it.
+fn keep(store: &Store, episodes: Vec<Episode>, today: &mut Today) {
+    if episodes.is_empty() {
+        return;
+    }
+    for episode in &episodes {
+        today.add(episode);
+    }
+    today.show();
+    for episode in episodes {
+        println!("{}", show::episode_line(&episode));
+        let (label, topic) = data::meaning(&episode);
+        if let Err(error) = store.append(&Record { episode, label, topic, source: Source::Live }) {
+            eprintln!("atoshi: could not store an Episode: {error}");
+        }
+    }
+}
