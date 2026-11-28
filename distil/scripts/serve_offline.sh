@@ -65,6 +65,17 @@ else
   fi
 fi
 
+if ! command -v llama-server >/dev/null 2>&1; then
+  echo "error: llama-server not found. Install it on macOS with: brew install llama.cpp" >&2
+  exit 1
+fi
+
+# Newer llama.cpp builds take `--flash-attn on`; older builds (`b5390`) take boolean `-fa`.
+FA_ARGS=(-fa)
+if llama-server --help 2>&1 | grep -qE 'flash-attn.*(on\|off|\[on)'; then
+  FA_ARGS=(--flash-attn on)
+fi
+
 echo "Starting offline Distil SLM on http://127.0.0.1:$PORT ..."
 echo "Switch Atoshi to use it with: target/release/atoshi backend distil"
-exec llama-server -m "$GGUF" -fa --rope-freq-base 1000000 --jinja --chat-template-file "$ROOT/distil/scripts/qwen3_nothink.jinja" --host 127.0.0.1 --port "$PORT"
+exec llama-server -m "$GGUF" "${FA_ARGS[@]}" --rope-freq-base 1000000 --jinja --chat-template-file "$ROOT/distil/scripts/qwen3_nothink.jinja" --host 127.0.0.1 --port "$PORT"

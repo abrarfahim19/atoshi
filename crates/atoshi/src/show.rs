@@ -9,7 +9,13 @@ use crate::data;
 
 #[cfg(test)]
 pub fn episode_line(episode: &Episode) -> String {
-    let (label, topic, intent) = data::meaning_with_context(&[], episode);
+    let (label, topic) = data::meaning(episode);
+    let intent = Intent::heuristic(
+        label,
+        episode.metrics.keys,
+        episode.metrics.attended.as_secs(),
+        episode.metrics.max_scroll_pct,
+    );
     episode_line_with(episode, label, topic.as_deref(), intent)
 }
 

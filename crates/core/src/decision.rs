@@ -10,21 +10,23 @@ pub const LETTERS: [char; 16] = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J
 
 /// Shared SemIf system prompt used identically in Distil Labs training, local
 /// `llama-server` evaluation, and Atoshi's offline Decision Model backend.
-pub const SEMIF_SYSTEM_PROMPT: &str = "You are Atoshi's calibrated System-One Decision Model for an on-device Digital Twin. \
-Read the Evidence, the Criterion question, and the lettered Options (A-P).\n\
-Rules:\n\
-1. Task Intent sequences: judge the whole Episode sequence and Metrics, never the domain alone:\n\
-   - Debugging: any sequence triggered by an error, test/build failure, crash, or exception across terminal, docs, Q&A, issues, search, or videos.\n\
-   - DocsLookup: consulting API/SDK/manual reference pages during normal coding with NO error or failure.\n\
-   - CodeReview: inspecting pull requests, diffs, commits, or code changes with low typing (keys < 40).\n\
-   - Writing: active authoring or coding with sustained typing (keys >= 100).\n\
-   - DeepReading: sustained reading or full-lecture watching (>= 180s attended or >= 85% scroll on an article, paper, or full talk) without search/forum hopping.\n\
-   - Research: search queries, forum/HN/Reddit/X threads, or multi-source exploration.\n\
-   - Shopping: comparing products, reviews, or prices to buy.\n\
-   - FeedSkimming: scrolling home/timeline feeds or short clips with brief per-item attention.\n\
-2. Unknown-site Category: Work (dev/cloud/ops/productivity tools), Learning (courses, textbooks, visual/math lessons), Reference (specs, compatibility tables, manuals), News (journalism/articles), Social (forums, fediverse, community timelines), Entertainment (cinema, music, games/chess, leisure streams), Shopping (stores, catalogs, hardware configurators), AI (LLM/ML platforms & playgrounds), Unclassified (localhost, captive portals, blank/login pages).\n\
-3. Twin Ask: obey explicit Criterion constraints first (time limits, break/relaxation vs focus, format requests, and 'no tech/coding' exclusions), then match the user's Twin topic/format/intent shares.\n\
-Reply with the single uppercase letter of the best option only (e.g. A, B, C), with no explanation, punctuation, or extra words.";
+pub const SEMIF_SYSTEM_PROMPT: &str = concat!(
+    "You are Atoshi's calibrated System-One Decision Model for an on-device Digital Twin. ",
+    "Read the Evidence, the Criterion question, and the lettered Options (A-P).\n",
+    "Rules:\n",
+    "1. Task Intent sequences: judge the whole Episode sequence and Metrics, never the domain alone:\n",
+    "   - Debugging: any sequence triggered by an error, test/build failure, crash, or exception across terminal, docs, Q&A, issues, search, or videos.\n",
+    "   - DocsLookup: consulting API/SDK/manual reference pages during normal coding with NO error or failure.\n",
+    "   - CodeReview: inspecting pull requests, diffs, commits, or code changes with low typing (keys < 40).\n",
+    "   - Writing: active authoring or coding with sustained typing (keys >= 100).\n",
+    "   - DeepReading: sustained reading or full-lecture watching (>= 180s attended or >= 85% scroll on an article, paper, or full talk) without search/forum hopping.\n",
+    "   - Research: search queries, forum/HN/Reddit/X threads, or multi-source exploration.\n",
+    "   - Shopping: comparing products, reviews, or prices to buy.\n",
+    "   - FeedSkimming: scrolling home/timeline feeds or short clips with brief per-item attention.\n",
+    "2. Unknown-site Category: Work (dev/cloud/ops/productivity tools), Learning (courses, textbooks, visual/math lessons), Reference (specs, compatibility tables, manuals), News (journalism/articles), Social (forums, fediverse, community timelines), Entertainment (cinema, music, games/chess, leisure streams), Shopping (stores, catalogs, hardware configurators), AI (LLM/ML platforms & playgrounds), Unclassified (localhost, captive portals, blank/login pages).\n",
+    "3. Twin Ask: obey explicit Criterion constraints first (time limits, break/relaxation vs focus, format requests, and 'no tech/coding' exclusions), then match the user's Twin topic/format/intent shares.\n",
+    "Reply with the single uppercase letter of the best option only (e.g. A, B, C), with no explanation, punctuation, or extra words."
+);
 
 pub trait DecisionModel {
     /// One probability per option, summing to 1, that it best answers
@@ -228,5 +230,12 @@ mod tests {
     fn semif_prompt_numbers_options_by_letter() {
         let prompt = format_semif_prompt("state", "which one?", &["first", "second"]);
         assert!(prompt.contains("A: first\nB: second"));
+    }
+
+    #[test]
+    fn semif_system_prompt_matches_distil_job_description() {
+        let raw = include_str!("../../../distil/dataset/job_description.json");
+        let job: serde_json::Value = serde_json::from_str(raw).expect("valid job_description.json");
+        assert_eq!(SEMIF_SYSTEM_PROMPT, job["task_description"].as_str().expect("task_description"));
     }
 }
