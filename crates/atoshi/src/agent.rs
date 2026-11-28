@@ -19,16 +19,32 @@ pub struct Agent {
     pub signed_by: Option<String>,
 }
 
+/// True when the process at the other end of `stream` is this same `atoshi` binary.
+pub fn is_own_binary(stream: &UnixStream) -> bool {
+    same_own_binary(stream).is_some()
+}
+
+fn same_own_binary(stream: &UnixStream) -> Option<u32> {
+    let peer = peer_pid(stream)?;
+    let peer_path = clean_exe_path(&program_path(peer)?);
+    let own_raw = std::env::current_exe().ok()?;
+    let own_clean = clean_exe_path(&own_raw.display().to_string());
+    let matches = match (PathBuf::from(&peer_path).canonicalize(), PathBuf::from(&own_clean).canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => peer_path == own_clean,
+    };
+    matches.then_some(peer)
+}
+
+fn clean_exe_path(raw: &str) -> String {
+    raw.strip_suffix(" (deleted)").unwrap_or(raw).to_string()
+}
+
 /// The Agent behind a relay connection, if the peer is our own relay.
 pub fn behind(stream: &UnixStream) -> Option<Agent> {
-    let relay = peer_pid(stream)?;
-    let relay_path = program_path(relay)?;
-    let own = std::env::current_exe().ok()?.canonicalize().ok()?;
-    if PathBuf::from(&relay_path).canonicalize().ok()? != own {
-        return None;
-    }
+    let relay = same_own_binary(stream)?;
     let pid = parent_pid(relay)?;
-    let program = program_path(pid)?;
+    let program = clean_exe_path(&program_path(pid)?);
     let name = friendly_name(&program);
     let signed_by = signer(&program);
     Some(Agent { pid, program, name, signed_by })

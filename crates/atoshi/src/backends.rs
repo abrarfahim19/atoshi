@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use crate::{data, paths};
 
 pub const DEFAULT_LLAMA_URL: &str = "http://127.0.0.1:8080";
-pub const DEFAULT_CALIBRATION_TEMP: f32 = 1.15;
+pub const DEFAULT_CALIBRATION_TEMP: f32 = 1.80;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendMode {
@@ -261,7 +261,7 @@ fn exchange_semif_http<S: Read + Write>(
         .map_err(|e| e.to_string())?;
     let mut raw = Vec::new();
     stream.read_to_end(&mut raw).map_err(|e| e.to_string())?;
-    let response_body = extract_http_body(&raw).ok_or("malformed HTTP response from llama-server")?;
+    let response_body = extract_http_body(&raw)?;
     let json_resp: Value =
         serde_json::from_slice(&response_body).map_err(|e| format!("invalid JSON from llama-server: {e}"))?;
     parse_semif_llama_response(&json_resp, num_options, temperature)
@@ -425,7 +425,15 @@ fn parse_http_url(url: &str) -> Option<(SocketAddr, String, String)> {
         Some(idx) => rest.split_at(idx),
         None => (rest, ""),
     };
-    let host_port = if authority.contains(':') {
+    if authority.is_empty() {
+        return None;
+    }
+    let has_port = if let Some((_, tail)) = authority.strip_prefix('[').and_then(|s| s.split_once(']')) {
+        tail.starts_with(':')
+    } else {
+        authority.contains(':')
+    };
+    let host_port = if has_port {
         authority.to_string()
     } else {
         format!("{authority}:80")
@@ -434,15 +442,30 @@ fn parse_http_url(url: &str) -> Option<(SocketAddr, String, String)> {
     Some((addr, authority.to_string(), path.to_string()))
 }
 
-fn extract_http_body(raw: &[u8]) -> Option<Vec<u8>> {
-    let sep = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let headers = String::from_utf8_lossy(&raw[..sep]).to_ascii_lowercase();
-    let body = &raw[sep + 4..];
-    if headers.contains("transfer-encoding: chunked") {
-        decode_chunked(body)
+fn extract_http_body(raw: &[u8]) -> Result<Vec<u8>, String> {
+    let sep = raw
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .ok_or_else(|| "malformed HTTP response from llama-server".to_string())?;
+    let head = String::from_utf8_lossy(&raw[..sep]);
+    let status_line = head.lines().next().unwrap_or_default();
+    let status_code = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse::<u16>().ok())
+        .ok_or_else(|| format!("malformed HTTP status line from llama-server: `{status_line}`"))?;
+    let headers_lower = head.to_ascii_lowercase();
+    let raw_body = &raw[sep + 4..];
+    let body = if headers_lower.contains("transfer-encoding: chunked") {
+        decode_chunked(raw_body).ok_or_else(|| "truncated chunked response from llama-server".to_string())?
     } else {
-        Some(body.to_vec())
+        raw_body.to_vec()
+    };
+    if !(200..300).contains(&status_code) {
+        let preview: String = String::from_utf8_lossy(&body).chars().take(160).collect();
+        return Err(format!("llama-server HTTP {status_code}: {}", preview.trim()));
     }
+    Ok(body)
 }
 
 fn decode_chunked(mut rest: &[u8]) -> Option<Vec<u8>> {
@@ -532,5 +555,18 @@ mod tests {
         });
         let probs = parse_gemini_decision_response(&resp, 2).unwrap();
         assert!((probs[0] - 0.94).abs() < 1e-4 && (probs[1] - 0.06).abs() < 1e-4);
+    }
+
+    #[test]
+    fn non_200_http_status_and_ipv6_urls_are_handled_cleanly() {
+        let err = extract_http_body(b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\n\r\n{\"error\":\"loading model\"}")
+            .unwrap_err();
+        assert!(err.contains("HTTP 503") && err.contains("loading model"), "{err}");
+
+        let (v6_port, host_p, path_p) = parse_http_url("http://[::1]:8080/v1").expect("IPv6 with port");
+        assert_eq!((v6_port.port(), host_p.as_str(), path_p.as_str()), (8080, "[::1]:8080", "/v1"));
+        let (v6_default, _, _) = parse_http_url("http://[::1]").expect("IPv6 default port");
+        assert_eq!(v6_default.port(), 80);
+        assert!((DEFAULT_CALIBRATION_TEMP - 1.80).abs() < 1e-5);
     }
 }

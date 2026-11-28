@@ -6,7 +6,7 @@ use std::io;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::sync::Mutex;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 use atoshi_core::sensor::Sensor;
@@ -51,23 +51,37 @@ impl Sensor for BrowserSensor {
     }
 }
 
-/// `atoshi pause | resume | status`: switches Pause on the main thread, as the menu does.
-fn control(mut stream: UnixStream) {
+/// `atoshi pause | resume | status`: switches Pause on the main thread (macOS)
+/// or directly via `PAUSED` + `events` (Linux / headless tests).
+fn control(mut stream: UnixStream, events: Events, paused_flag: &AtomicBool) {
+    if std::ptr::eq(paused_flag, &PAUSED) && !crate::agent::is_own_binary(&stream) {
+        eprintln!("atoshi: refused a control connection that did not come from `atoshi`");
+        return;
+    }
     let Ok(Some(frame)) = read_frame(&mut stream) else { return };
     let command = serde_json::from_slice::<Value>(&frame)
         .ok()
         .and_then(|message| message.get("command").and_then(Value::as_str).map(String::from));
     let paused = match command.as_deref() {
         #[cfg(target_os = "macos")]
-        Some(command @ ("pause" | "resume")) => {
+        Some(command @ ("pause" | "resume")) if std::ptr::eq(paused_flag, &PAUSED) => {
             let pause = command == "pause";
+            let _ = &events;
             let (send, receive) = std::sync::mpsc::channel();
             dispatch2::DispatchQueue::main().exec_async(move || {
                 let _ = send.send(crate::menubar::set_paused(pause));
             });
             receive.recv().unwrap_or(pause)
         }
-        _ => PAUSED.load(Ordering::SeqCst),
+        Some(command @ ("pause" | "resume")) => {
+            let pause = command == "pause";
+            if paused_flag.swap(pause, Ordering::SeqCst) != pause {
+                tell_browsers(pause);
+                let _ = events.send(if pause { Event::Pause } else { Event::Resume });
+            }
+            pause
+        }
+        _ => paused_flag.load(Ordering::SeqCst),
     };
     let reply = serde_json::json!({"paused": paused}).to_string();
     let _ = write_frame(&mut stream, reply.as_bytes());
@@ -103,7 +117,11 @@ pub fn serve(events: Events) -> io::Result<()> {
     Ok(())
 }
 
-fn handle(mut stream: UnixStream, events: Events) {
+fn handle(stream: UnixStream, events: Events) {
+    handle_with(stream, events, &PAUSED);
+}
+
+fn handle_with(mut stream: UnixStream, events: Events, paused_flag: &AtomicBool) {
     let Ok(Some(hello)) = read_frame(&mut stream) else { return };
     let relay = serde_json::from_slice::<Value>(&hello)
         .ok()
@@ -111,19 +129,19 @@ fn handle(mut stream: UnixStream, events: Events) {
     match relay.as_deref() {
         Some("native-host") => {}
         Some("mcp") => return crate::mcp::serve(stream),
-        Some("control") => return control(stream),
-        Some("sensor") => return sensor_ingest(stream, events),
+        Some("control") => return control(stream, events, paused_flag),
+        Some("sensor") => return sensor_ingest(stream, events, paused_flag),
         _ => return,
     }
     eprintln!("atoshi: browser connected");
     if let (Ok(mut writer), Ok(mut browsers)) = (stream.try_clone(), BROWSERS.lock()) {
-        let state = serde_json::json!({"type": "pause", "paused": PAUSED.load(Ordering::SeqCst)}).to_string();
+        let state = serde_json::json!({"type": "pause", "paused": paused_flag.load(Ordering::SeqCst)}).to_string();
         if write_frame(&mut writer, state.as_bytes()).is_ok() {
             browsers.push(writer);
         }
     }
     while let Ok(Some(frame)) = read_frame(&mut stream) {
-        if PAUSED.load(Ordering::SeqCst) {
+        if paused_flag.load(Ordering::SeqCst) {
             continue;
         }
         if frame.starts_with(br#"{"type":"x_degraded""#) {
@@ -149,9 +167,9 @@ fn handle(mut stream: UnixStream, events: Events) {
 /// Accepts privacy-safe Signals from external application adapters (`atoshi ingest`).
 /// When Paused, drops incoming frames immediately and informs the adapter so it
 /// stops at the source (Invariant 5).
-fn sensor_ingest(mut stream: UnixStream, events: Events) {
+fn sensor_ingest(mut stream: UnixStream, events: Events, paused_flag: &AtomicBool) {
     while let Ok(Some(frame)) = read_frame(&mut stream) {
-        if PAUSED.load(Ordering::SeqCst) {
+        if paused_flag.load(Ordering::SeqCst) {
             let reply = serde_json::json!({"accepted": false, "paused": true, "signals": 0}).to_string();
             if write_frame(&mut stream, reply.as_bytes()).is_err() {
                 return;
@@ -184,35 +202,38 @@ mod tests {
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&tmp).unwrap();
 
+        let paused = AtomicBool::new(false);
         let (events, rx) = std::sync::mpsc::channel::<Event>();
         let (mut client, server_side) = UnixStream::pair().unwrap();
-        let ev_clone = events.clone();
-        let worker = std::thread::spawn(move || handle(server_side, ev_clone));
 
-        // 1. Live capture: send two app/page transitions + input counts over the sensor socket.
-        PAUSED.store(false, Ordering::SeqCst);
-        write_frame(&mut client, br#"{"type":"hello","relay":"sensor"}"#).unwrap();
-        write_frame(
-            &mut client,
-            br#"{"type":"app","app_id":"md.obsidian","app_name":"Obsidian","title":"Distributed Systems Notes","keys":140,"clicks":6}"#,
-        )
-        .unwrap();
-        let ack1 = String::from_utf8(read_frame(&mut client).unwrap().unwrap()).unwrap();
-        assert!(ack1.contains(r#""accepted":true"#) && ack1.contains(r#""signals":3"#));
+        std::thread::scope(|scope| {
+            let ev_clone = events.clone();
+            let paused_ref = &paused;
+            let worker = scope.spawn(move || handle_with(server_side, ev_clone, paused_ref));
 
-        // 2. Flip PAUSED on: sensor frames must be rejected at the socket boundary.
-        PAUSED.store(true, Ordering::SeqCst);
-        write_frame(
-            &mut client,
-            br#"{"type":"app","app_name":"SecretApp","title":"Should Never Be Recorded","keys":99}"#,
-        )
-        .unwrap();
-        let ack_paused = String::from_utf8(read_frame(&mut client).unwrap().unwrap()).unwrap();
-        assert!(ack_paused.contains(r#""accepted":false"#) && ack_paused.contains(r#""paused":true"#));
-        PAUSED.store(false, Ordering::SeqCst);
+            // 1. Live capture: send app transition + input counts over the sensor socket.
+            write_frame(&mut client, br#"{"type":"hello","relay":"sensor"}"#).unwrap();
+            write_frame(
+                &mut client,
+                br#"{"type":"app","app_id":"md.obsidian","app_name":"Obsidian","title":"Distributed Systems Notes","keys":140,"clicks":6}"#,
+            )
+            .unwrap();
+            let ack1 = String::from_utf8(read_frame(&mut client).unwrap().unwrap()).unwrap();
+            assert!(ack1.contains(r#""accepted":true"#) && ack1.contains(r#""signals":3"#));
 
-        drop(client);
-        worker.join().unwrap();
+            // 2. Flip local `paused` on: sensor frames must be rejected at the socket boundary.
+            paused.store(true, Ordering::SeqCst);
+            write_frame(
+                &mut client,
+                br#"{"type":"app","app_name":"SecretApp","title":"Should Never Be Recorded","keys":99}"#,
+            )
+            .unwrap();
+            let ack_paused = String::from_utf8(read_frame(&mut client).unwrap().unwrap()).unwrap();
+            assert!(ack_paused.contains(r#""accepted":false"#) && ack_paused.contains(r#""paused":true"#));
+
+            drop(client);
+            worker.join().unwrap();
+        });
 
         // 3. Drain collected Signals through EpisodeBuilder -> sealed Store and verify privacy on disk.
         let mut builder = EpisodeBuilder::new(Rules::default());
@@ -245,5 +266,26 @@ mod tests {
             assert!(!String::from_utf8_lossy(&bytes).contains("SecretApp"));
         }
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn control_socket_toggles_pause_and_emits_events_hermetically() {
+        let paused = AtomicBool::new(false);
+        let (events, rx) = std::sync::mpsc::channel::<Event>();
+
+        std::thread::scope(|scope| {
+            let (mut client, server_side) = UnixStream::pair().unwrap();
+            let ev_clone = events.clone();
+            let paused_ref = &paused;
+            scope.spawn(move || handle_with(server_side, ev_clone, paused_ref));
+
+            write_frame(&mut client, br#"{"type":"hello","relay":"control"}"#).unwrap();
+            write_frame(&mut client, br#"{"command":"pause"}"#).unwrap();
+            let reply: Value = serde_json::from_slice(&read_frame(&mut client).unwrap().unwrap()).unwrap();
+            assert_eq!(reply["paused"], true);
+            assert!(paused.load(Ordering::SeqCst));
+        });
+
+        assert!(matches!(rx.try_recv(), Ok(Event::Pause)));
     }
 }

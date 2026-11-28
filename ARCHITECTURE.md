@@ -23,9 +23,10 @@ Sensors ─Signals─▶ Episode builder ─▶ labels: rules → Model2Vec → 
 | Path | Holds | Depends on |
 |---|---|---|
 | `crates/core` | Signal, Episode builder, rules, Decision Model trait, Lenses, Twin, store, Grants, Ledger, Ask/Read | `std` and a few pure-Rust crates, nothing OS-specific |
-| `crates/sensors-macos` | macOS Sensors: NSWorkspace, Accessibility, input counters, IOKit, pasteboard | core, `objc2-*` |
+| `crates/sensors-macos` | macOS Sensors: NSWorkspace, Accessibility, input counters, IOKit | core, `objc2-*` |
 | `crates/sensors-linux` | Linux Sensors, Hyprland first (stub in v0) | core |
-| `crates/atoshi` | the binary: app loop, local socket, menu bar, prompts; `mcp` and `native-host` relays | core and this OS's sensors crate |
+| `crates/atoshi` | the binary: app loop, non-blocking sealer, local socket, Decision Model backends, menu bar, prompts; `mcp`, `ingest` and `native-host` relays | core and this OS's sensors crate |
+| `adapters/` | external privacy-safe app & CLI sensors pushing JSON frames via `atoshi ingest` | — |
 | `extension/` | browser Sensor (MV3, plain JS), including the x.com adapter | — |
 | `ui/` | dashboard HTML/CSS/SVG and themes | — |
 | `data/` | label lists and rules as plain text | — |
@@ -33,7 +34,7 @@ Sensors ─Signals─▶ Episode builder ─▶ labels: rules → Model2Vec → 
 ## Seams
 
 - **Signal** (`core::signal`): the contract between OS-specific Sensors and shared code. Porting to a new OS means writing new Sensors ([ADR 0001](docs/adr/0001-sensors-behind-an-os-neutral-signal.md)).
-- **Decision Model**: `decide(state, question, options) → probability per option`, implemented by Model2Vec and, on demand, a letter-logit model through `llama-cpp-2` ([ADR 0003](docs/adr/0003-ship-only-weights-we-own.md)).
+- **Decision Model**: `decide(state, question, options) → probability per option`, implemented offline by Model2Vec and a post-trained `Qwen3-0.6B` SemIf letter-logit model over local `llama-server` HTTP (plus opt-in redacted Google `gemini-decision-1`) ([ADR 0003](docs/adr/0003-ship-only-weights-we-own.md)).
 - **Lens**: reads Episodes and adds versioned findings; re-runnable over history.
 - **Store**: sealed daily files, the only place anything persists ([ADR 0004](docs/adr/0004-sealed-daily-files.md)).
 - **Local socket**: `atoshi mcp` and `atoshi native-host` are thin relays; all logic stays in the app.

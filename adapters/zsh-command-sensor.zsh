@@ -13,8 +13,9 @@ _atoshi_preexec() {
   local w
   _ATOSHI_CMD_BIN=""
   for w in "${words[@]}"; do
-    [[ "$w" == *=* || "$w" == "sudo" || "$w" == "env" || "$w" == "time" ]] && continue
-    _ATOSHI_CMD_BIN="${w:t}"
+    local unquoted="${(Q)w}"
+    [[ "$unquoted" == *=* || "$unquoted" == "sudo" || "$unquoted" == "env" || "$unquoted" == "time" ]] && continue
+    _ATOSHI_CMD_BIN="${unquoted:t}"
     break
   done
   _ATOSHI_CMD_START=$EPOCHSECONDS
@@ -24,7 +25,7 @@ _atoshi_precmd() {
   local exit_code=$?
   [[ -z "$_ATOSHI_CMD_BIN" || $_ATOSHI_CMD_START -eq 0 ]] && return
   local dur=$(( EPOCHSECONDS - _ATOSHI_CMD_START ))
-  local bin="$_ATOSHI_CMD_BIN"
+  local bin="${_ATOSHI_CMD_BIN//[\\\"$'\n'$'\r'$'\t']/}"
   _ATOSHI_CMD_BIN=""
   _ATOSHI_CMD_START=0
 

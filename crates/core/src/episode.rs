@@ -34,10 +34,10 @@ pub struct Metrics {
 
 impl AddAssign for Metrics {
     fn add_assign(&mut self, other: Self) {
-        self.attended += other.attended;
-        self.keys += other.keys;
-        self.clicks += other.clicks;
-        self.scrolls += other.scrolls;
+        self.attended = self.attended.saturating_add(other.attended);
+        self.keys = self.keys.saturating_add(other.keys);
+        self.clicks = self.clicks.saturating_add(other.clicks);
+        self.scrolls = self.scrolls.saturating_add(other.scrolls);
         self.words = self.words.max(other.words);
         self.max_scroll_pct = self.max_scroll_pct.max(other.max_scroll_pct);
     }
@@ -295,9 +295,12 @@ impl EpisodeBuilder {
     }
 
     fn split_long(&mut self, t: SystemTime, out: &mut Vec<Episode>) {
+        if self.rules.split_after.is_zero() {
+            return;
+        }
         loop {
             let Some(Open { start, kind: EpisodeKind::Active(place), .. }) = &self.open else { return };
-            let cut = *start + self.rules.split_after;
+            let Some(cut) = start.checked_add(self.rules.split_after) else { return };
             if cut > t {
                 return;
             }
@@ -318,10 +321,12 @@ impl EpisodeBuilder {
         }
         if let EpisodeKind::Active(_) = open.kind {
             let attended_until = match self.last_input {
-                Some(input) if !self.awake => (input + self.rules.attend_window).clamp(open.accrued_to, t),
+                Some(input) if !self.awake => {
+                    input.checked_add(self.rules.attend_window).unwrap_or(t).clamp(open.accrued_to, t)
+                }
                 _ => t,
             };
-            open.metrics.attended += elapsed(open.accrued_to, attended_until);
+            open.metrics.attended = open.metrics.attended.saturating_add(elapsed(open.accrued_to, attended_until));
         }
         open.accrued_to = t;
     }
@@ -592,5 +597,14 @@ mod tests {
         );
         assert_eq!(episodes.len(), 2);
         assert_eq!((episodes[0].metrics.words, episodes[0].metrics.max_scroll_pct), (1420, 78));
+    }
+
+    #[test]
+    fn extreme_input_counts_saturate_without_overflow() {
+        let huge = signal(5, SignalKind::InputCounts { keys: u64::MAX - 2, clicks: u64::MAX, scrolls: 10 });
+        let more = signal(10, SignalKind::InputCounts { keys: 100, clicks: 50, scrolls: u64::MAX });
+        let episodes = run(vec![focus(0, "A"), huge, more], 60);
+        let m = episodes[0].metrics;
+        assert_eq!((m.keys, m.clicks, m.scrolls), (u64::MAX, u64::MAX, u64::MAX));
     }
 }

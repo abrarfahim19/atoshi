@@ -37,6 +37,14 @@ impl StaticModel {
         let unknown = tokenizer["model"]["unk_token"].as_str().and_then(|token| vocab.get(token).copied());
         let normalize = config["normalize"].as_bool().unwrap_or(true);
         let (dim, rows, scales) = read_embeddings(&dir.join("model.safetensors"))?;
+        if let Some(&max_id) = vocab.values().max()
+            && (max_id as usize) >= scales.len()
+        {
+            return Err(format!(
+                "tokenizer.json vocab id {max_id} exceeds embeddings row count {}",
+                scales.len()
+            ));
+        }
         Ok(Self { vocab, unknown, dim, rows, scales, normalize })
     }
 
@@ -47,16 +55,19 @@ impl StaticModel {
     /// The mean of the text's token rows, unit length when the model normalizes.
     pub fn embed(&self, text: &str) -> Vec<f32> {
         let mut sum = vec![0.0f32; self.dim];
-        let ids = self.tokenize(text);
-        for &id in &ids {
+        let mut used = 0usize;
+        for id in self.tokenize(text) {
             let row = id as usize;
-            let (values, scale) = (&self.rows[row * self.dim..(row + 1) * self.dim], self.scales[row]);
+            let Some(&scale) = self.scales.get(row) else { continue };
+            let Some(start) = row.checked_mul(self.dim) else { continue };
+            let Some(values) = self.rows.get(start..start + self.dim) else { continue };
             for (total, &value) in sum.iter_mut().zip(values) {
                 *total += f32::from(value) * scale;
             }
+            used += 1;
         }
-        if !ids.is_empty() {
-            let count = ids.len() as f32;
+        if used > 0 {
+            let count = used as f32;
             sum.iter_mut().for_each(|value| *value /= count);
         }
         if self.normalize {
@@ -139,13 +150,19 @@ fn is_split_char(c: char) -> bool {
     c.is_ascii_punctuation() || (!c.is_alphanumeric() && !c.is_ascii()) || matches!(c as u32, 0x4E00..=0x9FFF | 0x3400..=0x4DBF)
 }
 
+const MAX_SAFETENSORS_HEADER: usize = 16 * 1024 * 1024;
+
 /// Reads the `embeddings` tensor row by row and quantizes each row to i8.
 fn read_embeddings(path: &Path) -> Result<(usize, Vec<i8>, Vec<f32>), String> {
     let error = |e: std::io::Error| format!("{}: {e}", path.display());
     let mut file = BufReader::new(File::open(path).map_err(error)?);
     let mut length = [0u8; 8];
     file.read_exact(&mut length).map_err(error)?;
-    let mut header = vec![0u8; u64::from_le_bytes(length) as usize];
+    let hdr_size = usize::try_from(u64::from_le_bytes(length))
+        .ok()
+        .filter(|&n| n <= MAX_SAFETENSORS_HEADER)
+        .ok_or("safetensors header exceeds 16 MiB limit")?;
+    let mut header = vec![0u8; hdr_size];
     file.read_exact(&mut header).map_err(error)?;
     let header: Value = serde_json::from_slice(&header).map_err(|e| format!("safetensors header: {e}"))?;
     let tensor = &header["embeddings"];
@@ -154,10 +171,14 @@ fn read_embeddings(path: &Path) -> Result<(usize, Vec<i8>, Vec<f32>), String> {
     }
     let shape: Vec<usize> = tensor["shape"].as_array().into_iter().flatten().filter_map(|n| n.as_u64()).map(|n| n as usize).collect();
     let [count, dim] = shape[..] else { return Err("embeddings must be 2-D".into()) };
+    if dim == 0 {
+        return Err("embeddings dimension must be non-zero".into());
+    }
+    let total_elems = count.checked_mul(dim).ok_or("embeddings shape overflow")?;
     let offset = tensor["data_offsets"][0].as_u64().ok_or("embeddings: no data_offsets")?;
     file.seek(SeekFrom::Start(8 + header_len(&length) + offset)).map_err(error)?;
 
-    let mut rows = Vec::with_capacity(count * dim);
+    let mut rows = Vec::with_capacity(total_elems);
     let mut scales = Vec::with_capacity(count);
     let mut bytes = vec![0u8; dim * 4];
     let mut row = vec![0f32; dim];
@@ -186,5 +207,22 @@ mod tests {
     fn pre_tokenizing_splits_punctuation_and_symbols() {
         assert_eq!(pre_tokenize("rust's async, explained!"), ["rust", "'", "s", "async", ",", "explained", "!"]);
         assert_eq!(pre_tokenize("◐ grill"), ["◐", "grill"]);
+    }
+
+    #[test]
+    fn out_of_bounds_vocab_ids_do_not_panic_in_embed() {
+        let mut vocab = HashMap::new();
+        vocab.insert("valid".to_string(), 0);
+        vocab.insert("oob".to_string(), 99);
+        let model = StaticModel {
+            vocab,
+            unknown: None,
+            dim: 2,
+            rows: vec![127, 0],
+            scales: vec![1.0 / 127.0],
+            normalize: true,
+        };
+        let vec = model.embed("valid oob");
+        assert_eq!(vec, vec![1.0, 0.0]);
     }
 }

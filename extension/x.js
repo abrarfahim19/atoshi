@@ -90,7 +90,15 @@
     }
   }
 
-  new MutationObserver(watchNewPosts).observe(document.body, { childList: true, subtree: true });
+  let scanQueued = false;
+  new MutationObserver(() => {
+    if (scanQueued) return;
+    scanQueued = true;
+    requestAnimationFrame(() => {
+      scanQueued = false;
+      watchNewPosts();
+    });
+  }).observe(document.body, { childList: true, subtree: true });
   watchNewPosts();
 
   // One capture-phase listener for the user's actions on posts.

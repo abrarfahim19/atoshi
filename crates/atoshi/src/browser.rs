@@ -250,4 +250,24 @@ mod tests {
             assert!(signal(frame, SystemTime::UNIX_EPOCH).is_none());
         }
     }
+
+    #[test]
+    fn external_adapter_frames_parse_into_privacy_safe_signals() {
+        let app = adapter_signals(
+            br#"{"type":"app","app_id":"com.figma.Desktop","app_name":"Figma","title":"Design Spec","keys":12,"clicks":4,"secret_text":"ignored"}"#,
+            SystemTime::UNIX_EPOCH,
+        );
+        assert_eq!(app.len(), 3);
+        assert!(matches!(&app[0].kind, SignalKind::AppFocus { app_id, .. } if app_id == "com.figma.Desktop"));
+        assert!(matches!(&app[1].kind, SignalKind::WindowTitle { title } if title == "Design Spec"));
+        assert!(matches!(&app[2].kind, SignalKind::InputCounts { keys: 12, clicks: 4, scrolls: 0 }));
+
+        let idle = adapter_signals(br#"{"type":"idle","seconds":240}"#, SystemTime::UNIX_EPOCH);
+        assert_eq!(idle.len(), 1);
+        assert_eq!(idle[0].kind, SignalKind::Idle { seconds: 240 });
+
+        let awake = adapter_signals(br#"{"type":"awake","awake":true}"#, SystemTime::UNIX_EPOCH);
+        assert_eq!(awake[0].kind, SignalKind::DisplayAwake { awake: true });
+        assert!(adapter_signals(br#"{"type":"input","keys":0,"clicks":0}"#, SystemTime::UNIX_EPOCH).is_empty());
+    }
 }

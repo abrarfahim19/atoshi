@@ -35,7 +35,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atoshi_core::x::{XBatch, XLog, XPost};
 use atoshi_core::{Episode, EpisodeBuilder, Intent, Record, Rules, Signal, SignalKind, Source, Store};
 
-const USAGE: &str = "usage: atoshi [pause | resume | status | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
+const USAGE: &str = "usage: atoshi [pause | resume | status | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
 
 /// How often presence is sampled and held Episodes are released (≤ 0.1 wakeups/s).
 const TICK: Duration = Duration::from_secs(10);
@@ -164,13 +164,21 @@ fn write_page(path: Option<&String>) -> ExitCode {
     }
 }
 
-/// Turns Signals into Episodes. Presence is sampled on one shared tick,
-/// whether or not other Signals keep arriving.
+enum SealTask {
+    Live(Vec<Episode>),
+    Backfill(Vec<browser::Visit>),
+    Flush(Sender<()>),
+}
+
+/// Turns Signals into Episodes on a fast, non-blocking loop; closed Episodes
+/// and Backfill batches are handed to a dedicated sealer thread so Decision
+/// Model IPC/HTTP calls never stall `Event::Pause`, `Event::Stop`, or `Presence`.
 fn build_episodes(events: Receiver<Event>, store: Store, x_log: XLog) {
     let mut builder = EpisodeBuilder::new(Rules::default());
-    let mut recent: Vec<Episode> = Vec::new();
     let mut today = Today::from_store(&store);
     today.show();
+    let (seal_tx, seal_rx) = std::sync::mpsc::channel::<SealTask>();
+    std::thread::spawn(move || seal_episodes(seal_rx, store));
     #[cfg(target_os = "macos")]
     let mut presence = atoshi_sensors_macos::Presence::new();
     let mut next_tick = Instant::now();
@@ -205,7 +213,7 @@ fn build_episodes(events: Receiver<Event>, store: Store, x_log: XLog) {
                 Vec::new()
             }
             Ok(Event::Backfill(visits)) => {
-                backfill(&store, visits);
+                let _ = seal_tx.send(SealTask::Backfill(visits));
                 Vec::new()
             }
             Ok(Event::X { surface, posts }) => {
@@ -213,7 +221,17 @@ fn build_episodes(events: Receiver<Event>, store: Store, x_log: XLog) {
                 Vec::new()
             }
             Ok(Event::Stop) => {
-                keep(&store, builder.flush(SystemTime::now()), &mut today, &mut recent);
+                let flushed = builder.flush(SystemTime::now());
+                if !flushed.is_empty() {
+                    for episode in &flushed {
+                        today.add(episode);
+                    }
+                    let _ = seal_tx.send(SealTask::Live(flushed));
+                }
+                let (ack_tx, ack_rx) = std::sync::mpsc::channel();
+                let _ = seal_tx.send(SealTask::Flush(ack_tx));
+                let _ = ack_rx.recv_timeout(Duration::from_secs(4));
+                let _ = std::fs::remove_file(paths::socket());
                 std::process::exit(0);
             }
             Err(RecvTimeoutError::Timeout) => Vec::new(),
@@ -229,7 +247,27 @@ fn build_episodes(events: Receiver<Event>, store: Store, x_log: XLog) {
             }
             next_tick = Instant::now() + TICK;
         }
-        keep(&store, closed, &mut today, &mut recent);
+        if !closed.is_empty() {
+            for episode in &closed {
+                today.add(episode);
+            }
+            today.show();
+            let _ = seal_tx.send(SealTask::Live(closed));
+        }
+    }
+}
+
+fn seal_episodes(tasks: Receiver<SealTask>, store: Store) {
+    let mut recent: Vec<Episode> = Vec::new();
+    while let Ok(task) = tasks.recv() {
+        match task {
+            SealTask::Live(episodes) => keep(&store, episodes, &mut recent),
+            SealTask::Backfill(visits) => backfill(&store, visits),
+            SealTask::Flush(done) => {
+                let _ = done.send(());
+                return;
+            }
+        }
     }
 }
 
@@ -335,14 +373,7 @@ fn backfill(store: &Store, visits: Vec<browser::Visit>) {
 }
 
 /// Seals each closed Episode with its meaning into the store, and prints it.
-fn keep(store: &Store, episodes: Vec<Episode>, today: &mut Today, recent: &mut Vec<Episode>) {
-    if episodes.is_empty() {
-        return;
-    }
-    for episode in &episodes {
-        today.add(episode);
-    }
-    today.show();
+fn keep(store: &Store, episodes: Vec<Episode>, recent: &mut Vec<Episode>) {
     for episode in episodes {
         let (label, topic, intent) = data::meaning_with_context(recent, &episode);
         println!("{}", show::episode_line_with(&episode, label, topic.as_deref(), intent));

@@ -31,6 +31,8 @@ com.microsoft.teams2	Communication	Messaging
 us.zoom.xos	Communication	Messaging
 com.apple.TV	Entertainment	Watching
 com.spotify.client	Entertainment	
+com.figma.Desktop	Work	
+shell.zsh	Work	Coding
 kitty	Work	Coding
 Alacritty	Work	Coding
 foot	Work	Coding

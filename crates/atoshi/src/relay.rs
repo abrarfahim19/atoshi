@@ -112,7 +112,10 @@ pub fn control(command: &str) -> ExitCode {
     }
     match read_frame(&mut socket) {
         Ok(Some(reply)) => {
-            let paused = String::from_utf8_lossy(&reply).contains("true");
+            let paused = serde_json::from_slice::<serde_json::Value>(&reply)
+                .ok()
+                .and_then(|v| v.get("paused").and_then(serde_json::Value::as_bool))
+                .unwrap_or(false);
             println!("{}", if paused { "Atoshi is paused: nothing is recorded." } else { "Atoshi is learning." });
             ExitCode::SUCCESS
         }

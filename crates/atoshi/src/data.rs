@@ -3,24 +3,37 @@
 
 use std::fs;
 use std::sync::OnceLock;
+use std::sync::atomic::Ordering;
 
 use atoshi_core::decision::{decide_intent, decide_unknown_category};
 use atoshi_core::{Category, ContentType, Episode, EpisodeKind, Intent, Label, Labels, StaticModel, Topics};
 
 use crate::backends::{ActiveDecider, BackendMode};
-use crate::paths;
+use crate::{PAUSED, paths};
+
+const EMBEDDED_CATEGORIES: &str = include_str!("../../../data/categories.tsv");
+const EMBEDDED_URL_RULES: &str = include_str!("../../../data/url-rules.tsv");
+const EMBEDDED_APPS: &str = include_str!("../../../data/apps.tsv");
 
 fn read_data_or_default(filename: &str, embedded: &'static str) -> String {
     fs::read_to_string(paths::data_dir().join(filename)).unwrap_or_else(|_| embedded.to_string())
 }
 
+fn parse_labels_with_fallback(categories: &str, url_rules: &str, apps: &str) -> Labels {
+    Labels::parse(categories, url_rules, apps).unwrap_or_else(|error| {
+        eprintln!("atoshi: invalid custom TSV override ({error}); falling back to built-in rules");
+        Labels::parse(EMBEDDED_CATEGORIES, EMBEDDED_URL_RULES, EMBEDDED_APPS)
+            .expect("embedded data/ files are checked by atoshi-core's tests")
+    })
+}
+
 pub fn labels() -> &'static Labels {
     static LABELS: OnceLock<Labels> = OnceLock::new();
     LABELS.get_or_init(|| {
-        let categories = read_data_or_default("categories.tsv", include_str!("../../../data/categories.tsv"));
-        let url_rules = read_data_or_default("url-rules.tsv", include_str!("../../../data/url-rules.tsv"));
-        let apps = read_data_or_default("apps.tsv", include_str!("../../../data/apps.tsv"));
-        Labels::parse(&categories, &url_rules, &apps).expect("data/ files are checked by atoshi-core's tests")
+        let categories = read_data_or_default("categories.tsv", EMBEDDED_CATEGORIES);
+        let url_rules = read_data_or_default("url-rules.tsv", EMBEDDED_URL_RULES);
+        let apps = read_data_or_default("apps.tsv", EMBEDDED_APPS);
+        parse_labels_with_fallback(&categories, &url_rules, &apps)
     })
 }
 
@@ -67,22 +80,24 @@ pub fn meaning_with_context(history: &[Episode], episode: &Episode) -> (Label, O
     if matches!(episode.kind, EpisodeKind::Break) || label.category == Category::Private {
         return (label, topic, None);
     }
-    let decider = ActiveDecider::current(None);
-    if matches!(decider.resolved, BackendMode::Distil | BackendMode::Gemini) {
-        if label.category == Category::Unclassified
-            && let Some((cat, _)) = decide_unknown_category(&decider, episode, label, decider.is_cloud())
-        {
-            label.category = cat;
+    if !PAUSED.load(Ordering::SeqCst) {
+        let decider = ActiveDecider::current(None);
+        if matches!(decider.resolved, BackendMode::Distil | BackendMode::Gemini) {
+            if label.category == Category::Unclassified
+                && let Some((cat, _)) = decide_unknown_category(&decider, episode, label, decider.is_cloud())
+            {
+                label.category = cat;
+            }
+            let intent = decide_intent(&decider, history, episode, label, decider.is_cloud()).map(|(i, _)| i).or_else(|| {
+                Intent::heuristic(
+                    label,
+                    episode.metrics.keys,
+                    episode.metrics.attended.as_secs(),
+                    episode.metrics.max_scroll_pct,
+                )
+            });
+            return (label, topic, intent);
         }
-        let intent = decide_intent(&decider, history, episode, label, decider.is_cloud()).map(|(i, _)| i).or_else(|| {
-            Intent::heuristic(
-                label,
-                episode.metrics.keys,
-                episode.metrics.attended.as_secs(),
-                episode.metrics.max_scroll_pct,
-            )
-        });
-        return (label, topic, intent);
     }
     let intent = Intent::heuristic(
         label,
@@ -91,4 +106,15 @@ pub fn meaning_with_context(history: &[Episode], episode: &Episode) -> (Label, O
         episode.metrics.max_scroll_pct,
     );
     (label, topic, intent)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn malformed_custom_tsv_falls_back_to_embedded_rules_without_panicking() {
+        let recovered = parse_labels_with_fallback("malformed_no_tab_column", EMBEDDED_URL_RULES, EMBEDDED_APPS);
+        assert_eq!(recovered.category("github.com"), Category::Work);
+    }
 }
