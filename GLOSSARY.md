@@ -43,7 +43,7 @@ What the user is observably doing during a span of time: Coding, Writing, Readin
 _Avoid_: Task, action, Idle (use Break)
 
 **Intent**:
-The goal behind a run of Activities, composed from what the user is doing, where, and on what subject (e.g. "Coding · payments-repo · auth").
+The concrete task behind a run of Episodes, inferred from recent places and Metrics: Debugging, CodeReview, DocsLookup, DeepReading, Writing, Research, Shopping, or FeedSkimming.
 _Avoid_: Purpose, objective
 
 **Category**:

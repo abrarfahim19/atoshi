@@ -1,2 +1,8 @@
 /target
 .DS_Store
+/TestData/
+/distil/artifacts/
+/distil/runs/synthgen/*/data/
+/distil/runs/synthgen/*/output/data/
+*.gguf
+.venv/

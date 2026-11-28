@@ -55,6 +55,46 @@ label_enum! {
     Activity { Coding, Writing, Reading, Watching, Scrolling, Messaging, Searching, Break }
 }
 
+label_enum! {
+    /// Fine-grained task intent inferred across recent Episodes (GLOSSARY: Intent).
+    Intent { Debugging, CodeReview, DocsLookup, DeepReading, Writing, Research, Shopping, FeedSkimming }
+}
+
+impl Intent {
+    /// Criterion text used identically in SemIf prompts and Decision APIs.
+    pub fn description(self) -> &'static str {
+        match self {
+            Intent::Debugging => "Debugging & Error Triage: investigating test/build failures, stack traces, errors, or fixes across terminal, docs, Q&A, or videos",
+            Intent::CodeReview => "PR & Code Review: inspecting pull requests, diffs, commits, issues, or repository code changes",
+            Intent::DocsLookup => "API & Docs Lookup: consulting reference documentation, SDK guides, or specs for implementation details",
+            Intent::DeepReading => "Deep Reading & Study: sustained reading or watching of long-form articles, papers, essays, or educational talks",
+            Intent::Writing => "Drafting & Authoring: actively writing prose, notes, docs, messages, or code with sustained typing",
+            Intent::Research => "Topic & Thread Research: exploring search queries, discussion threads, forums, or multi-source comparisons",
+            Intent::Shopping => "Comparative Shopping: evaluating product pages, pricing, reviews, or marketplaces",
+            Intent::FeedSkimming => "Passive Feed Skimming: scrolling social feeds, short clips, or casual streams with brief attention",
+        }
+    }
+
+    /// Fast Tier-0 fallback when no Decision Model backend is used.
+    pub fn heuristic(label: Label, keys: u64, attended_secs: u64, max_scroll_pct: u8) -> Option<Self> {
+        if label.activity == Some(Activity::Break) || label.category == Category::Private {
+            return None;
+        }
+        Some(match (label.category, label.content_type) {
+            (Category::Shopping, _) | (_, ContentType::Product) => Intent::Shopping,
+            (_, ContentType::Feed | ContentType::Short) => Intent::FeedSkimming,
+            (_, ContentType::Code) if keys < 25 => Intent::CodeReview,
+            (_, ContentType::Docs) => Intent::DocsLookup,
+            (_, ContentType::Search | ContentType::Thread) => Intent::Research,
+            _ if keys >= 40 => Intent::Writing,
+            (_, ContentType::Article | ContentType::Video) if attended_secs >= 90 || max_scroll_pct >= 50 => Intent::DeepReading,
+            (Category::Social | Category::Entertainment, _) if attended_secs < 45 => Intent::FeedSkimming,
+            (Category::Work, _) => Intent::Debugging,
+            _ => Intent::Research,
+        })
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Label {
     pub category: Category,

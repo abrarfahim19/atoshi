@@ -13,6 +13,7 @@ header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 22px; }
 h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
 h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; }
 .sub { color: var(--muted); }
+.badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); background: var(--panel); padding: 3px 10px; border-radius: 999px; }
 .spacer { flex: 1; }
 .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--panel); }
 .toggle button { border: 0; background: none; color: var(--muted); font: inherit; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
@@ -48,6 +49,7 @@ section { margin-top: 20px; }
   <header>
     <h1>Atoshi</h1>
     <span class="sub">Your Twin, built on this Mac</span>
+    <span class="badge" id="backend"></span>
     <span class="spacer"></span>
     <span class="toggle"><button data-view="now" class="on">Now</button><button data-view="long">Long-term</button></span>
   </header>
@@ -61,6 +63,7 @@ section { margin-top: 20px; }
     </div>
     <div>
       <div class="panel"><h2>Where time goes</h2><div id="shares"></div></div>
+      <section class="panel"><h2>Task intents</h2><div id="intents"></div></section>
       <section class="panel"><h2>Rhythm</h2><div id="habits"></div></section>
     </div>
   </div>
@@ -181,8 +184,10 @@ function renderTree() {
 function render(view) {
   current.view = view;
   const twin = data.views[view];
+  document.getElementById("backend").textContent = data.backend || "Offline · Model2Vec";
   renderTree();
   bars(document.getElementById("shares"), twin.categories, "%");
+  bars(document.getElementById("intents"), twin.intents || [], "%");
   const habits = document.getElementById("habits");
   habits.innerHTML = "";
   for (const [name, value] of [

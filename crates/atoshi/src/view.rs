@@ -2,6 +2,7 @@
 //! Twin, the X Mirror and the Ledger filled in. Local only: it names sites
 //! and authors, which never leave this machine.
 
+use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
 
 use atoshi_core::ledger::{Entry, Ledger};
@@ -10,10 +11,63 @@ use atoshi_core::x::{Mirror, XLog};
 use atoshi_core::{Record, Store};
 use serde_json::{Value, json};
 
-use crate::{key, paths, show};
+use crate::{backends, key, paths, show};
 
 const PAGE: &str = include_str!("../../../ui/index.html");
 const DEFAULT_THEME: &str = include_str!("../../../ui/themes/default.css");
+const CYBERPUNK_THEME: &str = include_str!("../../../ui/themes/cyberpunk.css");
+
+/// `atoshi theme [list | default | cyberpunk | <file.css>]`: switches or lists dashboard CSS themes.
+pub fn theme_cmd(args: &[String]) -> ExitCode {
+    let target = paths::data_dir().join("theme.css");
+    match args.first().map(String::as_str) {
+        None | Some("list" | "status") => {
+            let active = if !target.exists() {
+                "default"
+            } else if std::fs::read_to_string(&target).map(|s| s.contains("Cyberpunk HUD")).unwrap_or(false) {
+                "cyberpunk"
+            } else {
+                "custom (theme.css)"
+            };
+            println!("Active theme: {active}");
+            println!("Built-in:     default, cyberpunk");
+            println!("Custom file:  {}", target.display());
+            ExitCode::SUCCESS
+        }
+        Some("default") => {
+            let _ = std::fs::remove_file(&target);
+            println!("Switched dashboard theme to default.");
+            ExitCode::SUCCESS
+        }
+        Some("cyberpunk") => write_theme(&target, CYBERPUNK_THEME, "cyberpunk"),
+        Some(custom_path) => match std::fs::read_to_string(custom_path) {
+            Ok(css) => write_theme(&target, &css, custom_path),
+            Err(err) => {
+                eprintln!("atoshi theme: cannot read `{custom_path}`: {err}");
+                ExitCode::FAILURE
+            }
+        },
+    }
+}
+
+fn write_theme(target: &std::path::Path, css: &str, label: &str) -> ExitCode {
+    if let Some(parent) = target.parent()
+        && let Err(err) = std::fs::create_dir_all(parent)
+    {
+        eprintln!("atoshi theme: {err}");
+        return ExitCode::FAILURE;
+    }
+    match std::fs::write(target, css) {
+        Ok(()) => {
+            println!("Switched dashboard theme to {label} ({}).", target.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("atoshi theme: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
 
 /// The page for the current state of this machine's Twin.
 pub fn current_page() -> Result<String, String> {
@@ -43,7 +97,9 @@ pub fn page(records: &[Record], batches: &[atoshi_core::x::XBatch], ledger: &[En
             filters.insert(content_type.name().to_string(), json!({ "now": tree(View::Now), "long": tree(View::LongTerm) }));
         }
     }
+    let (_, backend_label) = backends::active_backend(None);
     let data = json!({
+        "backend": backend_label,
         "views": { "now": twin_view(View::Now), "long": twin_view(View::LongTerm) },
         "filters": filters,
         "mirror": { "now": mirror_view(View::Now), "long": mirror_view(View::LongTerm) },
@@ -65,6 +121,7 @@ fn twin_json(twin: &Twin) -> Value {
     json!({
         "tree": if twin.root.children.is_empty() { Value::Null } else { node_json(&twin.root, &|w| show::short(Duration::from_secs_f64(w.max(0.0)))) },
         "categories": twin.category_shares.iter().map(|(c, s)| json!([c.name(), s])).collect::<Vec<_>>(),
+        "intents": twin.intent_shares.iter().map(|(i, s)| json!([i.name(), s])).collect::<Vec<_>>(),
         "focus": {
             "median_minutes": minutes(twin.focus.median_run),
             "longest_minutes": minutes(twin.focus.longest_run),

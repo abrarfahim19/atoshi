@@ -1,0 +1,54 @@
+base:
+  task: question-answering
+  student_model_name: Qwen3-0.6B
+  teacher_model_name: zai.glm-5.3-low-thinking
+  llm_num_parallel_requests: 32
+tuning:
+  num_train_epochs: 3
+  per_device_train_batch_size: 16
+  per_device_eval_batch_size: 16
+  gradient_accumulation_steps: 1
+  learning_rate: 0.0002
+  learning_rate_scheduler: cosine
+  enable_trainer_internal_eval: true
+  logging_steps: 0.05
+evaluation:
+  llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
+synthgen:
+  train_generation_target: 600
+  num_positive_exemplars_per_generation: 2
+  validation_similarity_threshold: 0.9
+  mutators:
+  - name: scenario
+    description: targeted Iteration 2 slices fixing Unknown-Site Category coverage and Twin Ask hobby-distractor shortcut
+    values:
+    - "for Unknown-Site Category (9 options A-I) on a cloud deployment dashboard, internal monitoring/Grafana/Datadog UI, CI/CD console, or developer workflow/extension directory (e.g. `/dashboard/*`, `/d/*`, `/store` for productivity extensions), where the correct option is Work (not Shopping, Social, or Reference)"
+    - "for Unknown-Site Category (9 options A-I) on an AI/LLM/SLM fine-tuning platform, inference provider, prompt playground, or model hub (even when reading its `/docs/*` or `/models/*` page), where the correct option is AI (not Reference or Work)"
+    - "for Unknown-Site Category (9 options A-I) on an independent tech/world/investigative journalism site or magazine article with long-form reading (`words >= 1200`), where the correct option is News (not Reference)"
+    - "for Unknown-Site Category (9 options A-I) on a community social cataloging, review-sharing, microblogging, or forum site (books, films, music logs, fediverse, niche forums), where the correct option is Social (not Entertainment)"
+    - "for Unknown-Site Category (9 options A-I) covering Learning (interactive courses/textbooks), Reference (API/RFC/browser-compat specs), Entertainment (video/music streaming or games), Shopping (retail/hardware storefronts), or Unclassified (localhost, LAN IPs, SSO/captive portals)"
+    - "for a context-aware Agent Ask (4 options A-D) where the user asks a DIRECT technical, engineering, architecture, PR example, or ML/calibration methodology question with NO break/exclusion constraint—include one hobby distractor from their minority Twin topics, and make the technically accurate option matching their top work/technical topic win"
+    - "for a context-aware Agent Ask (4 options A-D) where the user explicitly asks for a dinner/evening/short break with a strict negation like 'NO computers, coding, or engineering' or a strict format/duration limit—include tempting options from their 45%+ tech topic, and make the non-tech hobby option that obeys every constraint win"
+    - "for Task Intent (8 options A-H) where the user inspects a code review tool (GitHub PR, GitLab MR, Reviewable, Gerrit, Phabricator) with high scroll depth and low keystrokes (`keys < 40`), where the correct option is PR & Code Review (not Drafting & Authoring)"
+    - "for Task Intent (8 options A-H) where the user runs a code/web search or reads a technical discussion thread (Hacker News, Lobsters, Reddit, GitHub search -> repo) with low typing, where the correct option is Topic & Thread Research (not PR & Code Review or Drafting & Authoring)"
+    target_distribution:
+    - 3
+    - 2
+    - 2
+    - 2
+    - 3
+    - 4
+    - 3
+    - 2
+    - 2
+  - name: answer_slot
+    description: shuffle the options list so the single correct option sits at this letter position
+    values:
+    - "formatted with options shuffled so the single correct answer is at letter A, B, or C"
+    - "formatted with options shuffled so the single correct answer is at letter D, E, or F (or A/D when 4 options are present)"
+    - "formatted with options shuffled so the single correct answer is at letter G, H, or I when 8-9 options are present (or B/C when 4 options are present)"
+    target_distribution:
+    - 1
+    - 1
+    - 1
+  validation_instructions: Read the Evidence, Criterion, and lettered Options (A-P) and work out the single best uppercase option letter yourself using the Rules in the task description before reading the assistant answer. Reject the example if your chosen letter differs from the assistant answer, if the answer is anything other than a single uppercase letter present in Options, if Options has duplicate choices, if an Unknown-Site Category prompt omits any of the 9 Categories, or if the Evidence explicitly writes the answer label name.

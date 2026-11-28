@@ -119,3 +119,55 @@ pub fn control(command: &str) -> ExitCode {
         _ => ExitCode::FAILURE,
     }
 }
+
+/// `atoshi ingest [json]`: sends one or more privacy-safe adapter Signal JSON
+/// objects (argument or newline-delimited stdin) to the running app's local socket.
+/// Returns exit code 2 when Atoshi is Paused so external adapters stop at the source.
+pub fn ingest(args: &[String]) -> ExitCode {
+    let payloads: Vec<String> = if let Some(inline) = args.first() {
+        if inline == "-h" || inline == "--help" {
+            println!("usage: atoshi ingest ['{{\"type\":\"app\",\"app\":\"Obsidian\",\"title\":\"Vault\",\"keys\":12}}']");
+            return ExitCode::SUCCESS;
+        }
+        vec![inline.clone()]
+    } else {
+        let mut text = String::new();
+        if io::stdin().read_to_string(&mut text).is_err() {
+            return ExitCode::FAILURE;
+        }
+        text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect()
+    };
+    if payloads.is_empty() {
+        eprintln!("atoshi ingest: expected JSON argument or JSON lines on stdin");
+        return ExitCode::from(2);
+    }
+    let mut socket = match UnixStream::connect(paths::socket()) {
+        Ok(socket) => socket,
+        Err(error) => {
+            eprintln!("atoshi ingest: Atoshi is not running ({error})");
+            return ExitCode::FAILURE;
+        }
+    };
+    if write_frame(&mut socket, br#"{"type":"hello","relay":"sensor"}"#).is_err() {
+        return ExitCode::FAILURE;
+    }
+    let mut last_paused = false;
+    for line in payloads {
+        if write_frame(&mut socket, line.as_bytes()).is_err() {
+            return ExitCode::FAILURE;
+        }
+        match read_frame(&mut socket) {
+            Ok(Some(reply)) => {
+                let text = String::from_utf8_lossy(&reply);
+                println!("{text}");
+                if text.contains(r#""paused":true"#) {
+                    last_paused = true;
+                    break;
+                }
+            }
+            _ => return ExitCode::FAILURE,
+        }
+    }
+    let _ = socket.shutdown(Shutdown::Both);
+    if last_paused { ExitCode::from(2) } else { ExitCode::SUCCESS }
+}

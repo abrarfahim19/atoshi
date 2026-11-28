@@ -28,6 +28,8 @@ pub struct Metrics {
     pub keys: u64,
     pub clicks: u64,
     pub scrolls: u64,
+    pub words: u32,
+    pub max_scroll_pct: u8,
 }
 
 impl AddAssign for Metrics {
@@ -36,6 +38,8 @@ impl AddAssign for Metrics {
         self.keys += other.keys;
         self.clicks += other.clicks;
         self.scrolls += other.scrolls;
+        self.words = self.words.max(other.words);
+        self.max_scroll_pct = self.max_scroll_pct.max(other.max_scroll_pct);
     }
 }
 
@@ -145,13 +149,33 @@ impl EpisodeBuilder {
                     self.move_to_current_place(t, &mut out);
                 }
             }
-            SignalKind::Page { url, title, .. } => {
+            SignalKind::Page { url, title, transition } => {
+                let is_reload = transition.as_deref() == Some("reload");
                 let same_url = self.page.as_ref().is_some_and(|(known, _)| *known == url);
                 self.page = Some((url, title));
-                if same_url {
+                if same_url || is_reload {
                     self.retitle_open_page();
                 } else {
                     self.move_to_current_place(t, &mut out);
+                }
+            }
+            SignalKind::PageSummary { url, words, max_scroll_pct, video_playing, .. } => {
+                if video_playing {
+                    let prev_awake = self.awake;
+                    self.awake = true;
+                    self.accrue(t);
+                    self.awake = prev_awake;
+                }
+                if let Some(Open { kind: EpisodeKind::Active(place), metrics, .. }) = &mut self.open
+                    && place.url.as_deref() == Some(url.as_str())
+                {
+                    metrics.words = metrics.words.max(words);
+                    metrics.max_scroll_pct = metrics.max_scroll_pct.max(max_scroll_pct);
+                } else if let Some(Episode { kind: EpisodeKind::Active(place), metrics, .. }) = &mut self.held
+                    && place.url.as_deref() == Some(url.as_str())
+                {
+                    metrics.words = metrics.words.max(words);
+                    metrics.max_scroll_pct = metrics.max_scroll_pct.max(max_scroll_pct);
                 }
             }
             SignalKind::InputCounts { keys, clicks, scrolls } => {
@@ -542,5 +566,31 @@ mod tests {
             EpisodeKind::Active(p) => assert_eq!(p.url.as_deref(), Some("https://news.example/story")),
             EpisodeKind::Break => panic!("expected an active Episode"),
         }
+    }
+
+    #[test]
+    fn page_summary_attaches_words_and_scroll_depth_even_just_after_tab_switch() {
+        let summary = signal(
+            40,
+            SignalKind::PageSummary {
+                url: "https://docs.rs/tokio".into(),
+                og_type: Some("article".into()),
+                ld_type: None,
+                words: 1420,
+                max_scroll_pct: 78,
+                video_playing: false,
+            },
+        );
+        let episodes = run(
+            vec![
+                focus(0, "com.brave.Browser"),
+                page(0, "https://docs.rs/tokio", "tokio - Rust"),
+                page(40, "https://github.com/tokio-rs/tokio", "tokio repo"),
+                summary,
+            ],
+            100,
+        );
+        assert_eq!(episodes.len(), 2);
+        assert_eq!((episodes[0].metrics.words, episodes[0].metrics.max_scroll_pct), (1420, 78));
     }
 }

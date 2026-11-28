@@ -100,7 +100,87 @@ pub fn signal(frame: &[u8], at: SystemTime) -> Option<Signal> {
             };
             Some(Signal { at, kind })
         }
+        "page_summary" => {
+            let url = text("url")?;
+            if !(url.starts_with("https://") || url.starts_with("http://")) {
+                return None;
+            }
+            let words = message.get("words").and_then(Value::as_u64).unwrap_or(0).min(u64::from(u32::MAX)) as u32;
+            let scroll = message.get("max_scroll").and_then(Value::as_f64).unwrap_or(0.0);
+            let max_scroll_pct = (scroll * 100.0).round().clamp(0.0, 100.0) as u8;
+            let video_playing = message.get("video_playing").and_then(Value::as_bool).unwrap_or(false);
+            let kind = SignalKind::PageSummary {
+                url: url.to_string(),
+                og_type: text("og_type").map(String::from),
+                ld_type: text("ld_type").map(String::from),
+                words,
+                max_scroll_pct,
+                video_playing,
+            };
+            Some(Signal { at, kind })
+        }
         _ => None,
+    }
+}
+
+/// Parses an external adapter JSON frame (`atoshi ingest`) into one or more
+/// OS-neutral `Signal`s. Never accepts raw body text or keystrokes—only app/page
+/// metadata, counts, idle seconds, and display-awake flags.
+pub fn adapter_signals(frame: &[u8], at: SystemTime) -> Vec<Signal> {
+    if let Some(sig) = signal(frame, at) {
+        return vec![sig];
+    }
+    let Ok(message) = serde_json::from_slice::<Value>(frame) else {
+        return Vec::new();
+    };
+    let text = |key: &str| message.get(key).and_then(Value::as_str);
+    let u64_val = |key: &str| message.get(key).and_then(Value::as_u64).unwrap_or(0);
+    match text("type") {
+        Some("app") => {
+            let Some(app_name) = text("app_name").or_else(|| text("app")) else {
+                return Vec::new();
+            };
+            let app_id = text("app_id").unwrap_or(app_name).to_string();
+            let pid = u64_val("pid").min(u64::from(u32::MAX)) as u32;
+            let mut out = vec![Signal {
+                at,
+                kind: SignalKind::AppFocus {
+                    app_id,
+                    app_name: app_name.to_string(),
+                    pid,
+                },
+            }];
+            if let Some(title) = text("title")
+                && !title.is_empty()
+            {
+                out.push(Signal {
+                    at,
+                    kind: SignalKind::WindowTitle { title: title.to_string() },
+                });
+            }
+            let (keys, clicks, scrolls) = (u64_val("keys"), u64_val("clicks"), u64_val("scrolls"));
+            if keys > 0 || clicks > 0 || scrolls > 0 {
+                out.push(Signal {
+                    at,
+                    kind: SignalKind::InputCounts { keys, clicks, scrolls },
+                });
+            }
+            out
+        }
+        Some("input") => {
+            let (keys, clicks, scrolls) = (u64_val("keys"), u64_val("clicks"), u64_val("scrolls"));
+            if keys == 0 && clicks == 0 && scrolls == 0 {
+                Vec::new()
+            } else {
+                vec![Signal { at, kind: SignalKind::InputCounts { keys, clicks, scrolls } }]
+            }
+        }
+        Some("idle") => vec![Signal { at, kind: SignalKind::Idle { seconds: u64_val("seconds") } }],
+        Some("awake") => {
+            let awake = message.get("awake").and_then(Value::as_bool).unwrap_or(false);
+            vec![Signal { at, kind: SignalKind::DisplayAwake { awake } }]
+        }
+        _ => Vec::new(),
     }
 }
 
@@ -141,6 +221,23 @@ mod tests {
         assert_eq!(surface, "for_you");
         assert_eq!(posts[0].actions, ["like"]);
         assert!(posts[0].viewable);
+    }
+
+    #[test]
+    fn a_page_summary_message_becomes_a_page_summary_signal() {
+        let frame = br#"{"type":"page_summary","url":"https://docs.rs/tokio","og_type":"article","ld_type":null,"words":1420,"max_scroll":0.78,"video_playing":false}"#;
+        let signal = signal(frame, SystemTime::UNIX_EPOCH).expect("a PageSummary Signal");
+        assert_eq!(
+            signal.kind,
+            SignalKind::PageSummary {
+                url: "https://docs.rs/tokio".into(),
+                og_type: Some("article".into()),
+                ld_type: None,
+                words: 1420,
+                max_scroll_pct: 78,
+                video_playing: false,
+            }
+        );
     }
 
     #[test]

@@ -105,11 +105,14 @@ fn episode_json(record: &Record, options: Options) -> Value {
         "keys": e.metrics.keys,
         "clicks": e.metrics.clicks,
         "scrolls": e.metrics.scrolls,
+        "words": e.metrics.words,
+        "max_scroll_pct": e.metrics.max_scroll_pct,
         "break": matches!(e.kind, EpisodeKind::Break),
         "app": match &e.kind { EpisodeKind::Active(p) => Some(p.app_name.clone()), EpisodeKind::Break => None },
         "category": record.label.category.name(),
         "content_type": record.label.content_type.name(),
         "activity": record.label.activity.map(|a| a.name()),
+        "intent": record.intent.map(|i| i.name()),
         "topic": record.topic,
         "source": match record.source { atoshi_core::Source::Live => "live", atoshi_core::Source::Backfill => "backfill" },
         "continued": e.continued,
@@ -210,11 +213,13 @@ One Episode per line: a continuous stretch of time in one place.
 | `duration_s` | Length of the Episode in seconds |
 | `attended_s` | Seconds the user was present (recent input, or something playing) |
 | `keys`, `clicks`, `scrolls` | How many key presses, clicks and scrolls; never which |
+| `words`, `max_scroll_pct` | Page word count and maximum scroll depth (0–100%) on browser pages |
 | `break` | True for a Break: no input for 3 minutes and nothing playing |
 | `app` | The app's name; null for Breaks |
 | `category` | What the site or app is for (Social, News, Entertainment, Learning, Reference, Work, Communication, Shopping, Search, AI, Private, Unclassified) |
 | `content_type` | The form of the page (Feed, Article, Video, Short, Thread, Search, Product, Docs, Code, Chat, Other) |
 | `activity` | What the user was doing (Coding, Writing, Reading, Watching, Scrolling, Messaging, Searching, Break), or null |
+| `intent` | Concrete task inferred across recent Episodes (Debugging, CodeReview, DocsLookup, DeepReading, Writing, Research, Shopping, FeedSkimming), or null |
 | `topic` | What the page was about, as a Topics-taxonomy path, or null |
 | `source` | `live` (measured) or `backfill` (from browser history: no time measured) |
 | `continued` | True when a long stretch was split and this part continues the previous line |
@@ -262,6 +267,7 @@ mod tests {
             },
             label: Label { category, content_type: ContentType::Article, activity: None },
             topic: Some("/Sports/Soccer".into()),
+            intent: Some(atoshi_core::Intent::DeepReading),
             source: atoshi_core::Source::Live,
         }
     }

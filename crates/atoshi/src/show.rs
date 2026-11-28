@@ -2,11 +2,23 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use atoshi_core::{Episode, EpisodeKind};
+use atoshi_core::{Episode, EpisodeKind, Intent, Label};
 
+#[cfg(test)]
 use crate::data;
 
+#[cfg(test)]
 pub fn episode_line(episode: &Episode) -> String {
+    let (label, topic, intent) = data::meaning_with_context(&[], episode);
+    episode_line_with(episode, label, topic.as_deref(), intent)
+}
+
+pub fn episode_line_with(
+    episode: &Episode,
+    label: Label,
+    topic: Option<&str>,
+    intent: Option<Intent>,
+) -> String {
     let when = format!("{} {:>7}", clock(episode.start), span(episode.duration()));
     let link = if episode.continued { "↳ " } else { "" };
     match &episode.kind {
@@ -19,12 +31,17 @@ pub fn episode_line(episode: &Episode) -> String {
             if let Some(url) = &place.url {
                 what.push_str(&format!(" · {url}"));
             }
-            let (label, topic) = data::meaning(episode);
             let activity = label.activity.map(|a| a.name()).unwrap_or("—");
-            let topic = topic.map(|path| format!(" · {}", path.rsplit('/').next().unwrap_or(&path))).unwrap_or_default();
+            let intent_tag = intent.map(|i| format!(" · {}", i.name())).unwrap_or_default();
+            let topic = topic.map(|path| format!(" · {}", path.rsplit('/').next().unwrap_or(path))).unwrap_or_default();
             let m = &episode.metrics;
+            let page_meta = if m.max_scroll_pct > 0 || m.words > 0 {
+                format!(" · {}% read · {}w", m.max_scroll_pct, m.words)
+            } else {
+                String::new()
+            };
             format!(
-                "{when}  {link}{what}  ⟨{} · {} · {activity}{topic}⟩  [attended {} · {} keys · {} clicks · {} scrolls]",
+                "{when}  {link}{what}  ⟨{} · {} · {activity}{intent_tag}{topic}⟩  [attended {} · {} keys · {} clicks · {} scrolls{page_meta}]",
                 label.category,
                 label.content_type,
                 span(m.attended),
@@ -98,7 +115,7 @@ mod tests {
             continued: false,
             metrics: Metrics::default(),
         };
-        assert!(episode_line(&episode).contains("⟨Social · Feed · Scrolling⟩"));
+        assert!(episode_line(&episode).contains("⟨Social · Feed · Scrolling · FeedSkimming⟩"));
     }
 
     #[test]
@@ -120,6 +137,6 @@ mod tests {
             metrics: Metrics::default(),
         };
         let line = episode_line(&episode);
-        assert!(line.contains("Article · Reading · Programming Languages"), "{line}");
+        assert!(line.contains("Article · Reading") && line.contains("Programming Languages"), "{line}");
     }
 }

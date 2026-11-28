@@ -1,0 +1,34 @@
+time=2026-11-28T19:14:11.374Z level=INFO msg="capturing logs" argo=true
+time=2026-11-28T19:14:11.381Z level=INFO msg="waiting for signals" argo=true signalPath=/var/run/argo/ctr/main/signal
+2026/11/28 19:14:47 INFO mlflow.tracking.fluent: Experiment with name '1ca56cb7-e3aa-4fb3-91f0-f48bac3ebbe9' does not exist. Creating a new experiment.
+2026-11-28 19:14:47Z INFO     Dedup: 0 unique traces
+2026-11-28 19:14:47Z WARNING  The dataset has no traces, generating without context.
+2026-11-28 19:14:47Z INFO     Generating 600 synthetic train rows for question-answering from 1527 examples and 0 context traces; 0 traces remain in the dataset.
+2026-11-28 19:14:47Z INFO     Storing intermediate base/valid generation batches in /tmp/tmpvwfkbyyk/output/intermediate
+2026-11-28 19:15:08Z INFO     Synthetic example LLM validation: 49/60 accepted
+2026-11-28 19:15:08Z INFO     Iteration 0, generated 49 examples.
+2026-11-28 19:15:24Z INFO     Synthetic example LLM validation: 49/64 accepted
+2026-11-28 19:15:24Z INFO     Iteration 1, generated 98 examples.
+2026-11-28 19:15:41Z INFO     Synthetic example LLM validation: 44/48 accepted
+2026-11-28 19:15:41Z INFO     Iteration 2, generated 142 examples.
+2026-11-28 19:15:58Z INFO     Synthetic example LLM validation: 67/72 accepted
+2026-11-28 19:15:58Z INFO     Iteration 3, generated 209 examples.
+2026-11-28 19:16:17Z INFO     Synthetic example LLM validation: 64/76 accepted
+2026-11-28 19:16:17Z INFO     Iteration 4, generated 273 examples.
+2026-11-28 19:16:38Z INFO     Synthetic example LLM validation: 61/68 accepted
+2026-11-28 19:16:38Z INFO     Iteration 5, generated 334 examples.
+2026-11-28 19:16:55Z INFO     Synthetic example LLM validation: 38/48 accepted
+2026-11-28 19:16:55Z INFO     Iteration 6, generated 372 examples.
+2026-11-28 19:17:16Z INFO     Synthetic example LLM validation: 64/75 accepted
+2026-11-28 19:17:16Z INFO     Iteration 7, generated 436 examples.
+2026-11-28 19:17:35Z INFO     Synthetic example LLM validation: 53/64 accepted
+2026-11-28 19:17:35Z INFO     Iteration 8, generated 489 examples.
+2026-11-28 19:17:54Z INFO     Synthetic example LLM validation: 59/72 accepted
+2026-11-28 19:17:54Z INFO     Iteration 9, generated 548 examples.
+2026-11-28 19:18:11Z INFO     Synthetic example LLM validation: 27/40 accepted
+2026-11-28 19:18:11Z INFO     Iteration 10, generated 575 examples.
+2026-11-28 19:18:29Z INFO     Synthetic example LLM validation: 70/84 accepted
+2026-11-28 19:18:29Z INFO     Iteration 11, generated 645 examples.
+2026-11-28 19:18:30Z INFO     Synthetic data generation complete.
+time=2026-11-28T19:20:00.513Z level=INFO msg="sub-process exited" argo=true error=<nil>
+time=2026-11-28T19:20:00.513Z level=INFO msg="file signal handler exiting due to context cancellation" argo=true

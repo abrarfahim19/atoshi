@@ -1,0 +1,55 @@
+/* Atoshi Cyberpunk HUD theme (`atoshi theme cyberpunk`).
+   Pure CSS variables + lightweight HUD glow — zero JS or build step required. */
+:root {
+  --font: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --bg: #070812;
+  --panel: #0d1021;
+  --fg: #d9faff;
+  --muted: #6c85a6;
+  --line: #1c2c4c;
+  --cool: #154c79;   /* low confidence: deep cyber blue */
+  --warm: #ff2a85;   /* high confidence: neon magenta */
+  --accent: #00f0ff; /* neon cyan */
+}
+
+html, body {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(rgba(0, 240, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 240, 255, 0.035) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+h1 {
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 14px rgba(0, 240, 255, 0.45);
+}
+
+h2 {
+  color: var(--accent);
+  letter-spacing: 0.14em;
+}
+
+.panel {
+  border-color: rgba(0, 240, 255, 0.25);
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.06), inset 0 0 18px rgba(255, 42, 133, 0.03);
+}
+
+.badge {
+  color: var(--accent);
+  border-color: rgba(0, 240, 255, 0.45);
+}
+
+.bar .fill {
+  background: linear-gradient(90deg, var(--accent), var(--warm));
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
+}
+
+.toggle button.on {
+  background: var(--accent);
+  color: #05060d;
+  font-weight: 600;
+}

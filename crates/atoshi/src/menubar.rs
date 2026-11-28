@@ -11,6 +11,7 @@ use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{NSMenu, NSMenuItem, NSStatusBar, NSStatusItem, NSVariableStatusItemLength};
 use objc2_foundation::NSString;
 
+use crate::backends::{BackendMode, configured_mode, set_mode};
 use crate::{Event, Events, PAUSED, dashboard};
 
 struct Menu {
@@ -20,6 +21,7 @@ struct Menu {
     item: Retained<NSStatusItem>,
     status: Retained<NSMenuItem>,
     pause: Retained<NSMenuItem>,
+    backends: [(BackendMode, Retained<NSMenuItem>); 4],
     _target: Retained<Target>,
 }
 
@@ -42,6 +44,26 @@ define_class!(
         #[unsafe(method(openTwin:))]
         fn open_twin(&self, _sender: Option<&AnyObject>) {
             dashboard::open();
+        }
+
+        #[unsafe(method(useBackendAuto:))]
+        fn use_backend_auto(&self, _sender: Option<&AnyObject>) {
+            choose_backend(BackendMode::Auto);
+        }
+
+        #[unsafe(method(useBackendDistil:))]
+        fn use_backend_distil(&self, _sender: Option<&AnyObject>) {
+            choose_backend(BackendMode::Distil);
+        }
+
+        #[unsafe(method(useBackendGemini:))]
+        fn use_backend_gemini(&self, _sender: Option<&AnyObject>) {
+            choose_backend(BackendMode::Gemini);
+        }
+
+        #[unsafe(method(useBackendEmbed:))]
+        fn use_backend_embed(&self, _sender: Option<&AnyObject>) {
+            choose_backend(BackendMode::Embed);
         }
 
         #[unsafe(method(quit:))]
@@ -75,10 +97,32 @@ pub fn install(mtm: MainThreadMarker, sensors: Sensors, events: Events) {
     menu.addItem(&pause);
     menu.addItem(&entry(mtm, "Open Twin", Some(sel!(openTwin:)), "t", &target));
     menu.addItem(&NSMenuItem::separatorItem(mtm));
+    let model_header = entry(mtm, "Decision Model", None, "", &target);
+    model_header.setEnabled(false);
+    menu.addItem(&model_header);
+    let backends = [
+        (BackendMode::Auto, entry(mtm, "", Some(sel!(useBackendAuto:)), "", &target)),
+        (BackendMode::Distil, entry(mtm, "", Some(sel!(useBackendDistil:)), "", &target)),
+        (BackendMode::Gemini, entry(mtm, "", Some(sel!(useBackendGemini:)), "", &target)),
+        (BackendMode::Embed, entry(mtm, "", Some(sel!(useBackendEmbed:)), "", &target)),
+    ];
+    for (_, item) in &backends {
+        menu.addItem(item);
+    }
+    menu.addItem(&NSMenuItem::separatorItem(mtm));
     menu.addItem(&entry(mtm, "Quit Atoshi", Some(sel!(quit:)), "q", &target));
     item.setMenu(Some(&menu));
     MENU.with_borrow_mut(|slot| {
-        *slot = Some(Menu { sensors, today: std::time::Duration::ZERO, events, item, status, pause, _target: target })
+        *slot = Some(Menu {
+            sensors,
+            today: std::time::Duration::ZERO,
+            events,
+            item,
+            status,
+            pause,
+            backends,
+            _target: target,
+        })
     });
     show_state(false);
 }
@@ -138,6 +182,12 @@ pub fn set_today(attended: std::time::Duration) {
     }
 }
 
+fn choose_backend(mode: BackendMode) {
+    let _ = set_mode(mode);
+    let paused = MENU.with_borrow(|menu| menu.as_ref().map(|menu| menu.sensors.paused())).unwrap_or(false);
+    show_state(paused);
+}
+
 fn show_state(paused: bool) {
     MENU.with_borrow(|menu| {
         let Some(menu) = menu else { return };
@@ -152,5 +202,10 @@ fn show_state(paused: bool) {
         }
         menu.status.setTitle(&NSString::from_str(&status));
         menu.pause.setTitle(&NSString::from_str(action));
+        let active = configured_mode();
+        for (mode, item) in &menu.backends {
+            let mark = if *mode == active { "✓ " } else { "   " };
+            item.setTitle(&NSString::from_str(&format!("{mark}{}", mode.label())));
+        }
     });
 }

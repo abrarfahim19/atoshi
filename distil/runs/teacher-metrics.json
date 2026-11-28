@@ -1,0 +1,22 @@
+{
+  "te1": {
+    "id": "01403041-4142-492f-bc67-c512a4d71a47",
+    "teacher_performance": {
+      "rouge": 0.925,
+      "binary": 0.925,
+      "llm-as-a-judge": 0.925,
+      "llm-as-a-judge-reference-free": 0.9833333333
+    }
+  },
+  "te2": {
+    "id": "fc0becfa-7934-462c-8ef2-29184ca340bb",
+    "teacher_performance": {
+      "rouge": 0.9666666667,
+      "binary": 0.9666666667,
+      "llm-as-a-judge": 0.9666666667,
+      "llm-as-a-judge-reference-free": 0.9916666667
+    }
+  },
+  "mean_binary": 0.94583333335,
+  "noise_half_spread": 0.02083333335
+}

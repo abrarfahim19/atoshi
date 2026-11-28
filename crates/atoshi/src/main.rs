@@ -3,11 +3,13 @@
 
 mod access;
 mod agent;
+mod backends;
 mod browser;
 mod consent;
 #[cfg(target_os = "macos")]
 mod dashboard;
 mod data;
+mod decide_cmd;
 mod export;
 mod install;
 mod key;
@@ -31,9 +33,9 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use atoshi_core::x::{XBatch, XLog, XPost};
-use atoshi_core::{Episode, EpisodeBuilder, Record, Rules, Signal, Source, Store};
+use atoshi_core::{Episode, EpisodeBuilder, Intent, Record, Rules, Signal, SignalKind, Source, Store};
 
-const USAGE: &str = "usage: atoshi [pause | resume | status | twin [--long] [--x] | ledger | page <file.html> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
+const USAGE: &str = "usage: atoshi [pause | resume | status | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
 
 /// How often presence is sampled and held Episodes are released (≤ 0.1 wakeups/s).
 const TICK: Duration = Duration::from_secs(10);
@@ -68,6 +70,10 @@ fn main() -> ExitCode {
             relay::native_host()
         }
         Some("install-native-host") => install::native_host(args.get(1).map(String::as_str)),
+        Some("ingest") => relay::ingest(&args[1..]),
+        Some("theme") => view::theme_cmd(&args[1..]),
+        Some("backend") => decide_cmd::backend(&args[1..]),
+        Some("decide") => decide_cmd::decide(&args[1..]),
         Some("twin") => twin_cmd::run(&args[1..]),
         Some("ledger") => ledger_cmd::run(),
         Some("page") => write_page(args.get(1)),
@@ -162,6 +168,7 @@ fn write_page(path: Option<&String>) -> ExitCode {
 /// whether or not other Signals keep arriving.
 fn build_episodes(events: Receiver<Event>, store: Store, x_log: XLog) {
     let mut builder = EpisodeBuilder::new(Rules::default());
+    let mut recent: Vec<Episode> = Vec::new();
     let mut today = Today::from_store(&store);
     today.show();
     #[cfg(target_os = "macos")]
@@ -169,13 +176,31 @@ fn build_episodes(events: Receiver<Event>, store: Store, x_log: XLog) {
     let mut next_tick = Instant::now();
     loop {
         let mut closed = match events.recv_timeout(next_tick.saturating_duration_since(Instant::now())) {
-            Ok(Event::Signal(signal)) if !PAUSED.load(Ordering::SeqCst) => builder.push(signal),
+            Ok(Event::Signal(signal)) if !PAUSED.load(Ordering::SeqCst) => {
+                let mut out = Vec::new();
+                #[cfg(target_os = "macos")]
+                if matches!(signal.kind, SignalKind::AppFocus { .. } | SignalKind::Page { .. }) {
+                    for s in presence.sample() {
+                        out.extend(builder.push(s));
+                    }
+                }
+                out.extend(builder.push(signal));
+                out
+            }
             Ok(Event::Signal(_)) => Vec::new(),
             Ok(Event::Pause) => {
+                #[cfg(target_os = "macos")]
+                {
+                    presence = atoshi_sensors_macos::Presence::new();
+                }
                 println!("{} Paused: the Episode in progress was dropped", show::clock(SystemTime::now()));
                 builder.pause()
             }
             Ok(Event::Resume) => {
+                #[cfg(target_os = "macos")]
+                {
+                    presence = atoshi_sensors_macos::Presence::new();
+                }
                 println!("{} Resumed", show::clock(SystemTime::now()));
                 Vec::new()
             }
@@ -188,21 +213,23 @@ fn build_episodes(events: Receiver<Event>, store: Store, x_log: XLog) {
                 Vec::new()
             }
             Ok(Event::Stop) => {
-                keep(&store, builder.flush(SystemTime::now()), &mut today);
+                keep(&store, builder.flush(SystemTime::now()), &mut today, &mut recent);
                 std::process::exit(0);
             }
             Err(RecvTimeoutError::Timeout) => Vec::new(),
             Err(RecvTimeoutError::Disconnected) => return,
         };
         if Instant::now() >= next_tick {
-            #[cfg(target_os = "macos")]
-            for signal in presence.sample().into_iter().filter(|_| !PAUSED.load(Ordering::SeqCst)) {
-                closed.extend(builder.push(signal));
+            if !PAUSED.load(Ordering::SeqCst) {
+                #[cfg(target_os = "macos")]
+                for signal in presence.sample() {
+                    closed.extend(builder.push(signal));
+                }
+                closed.extend(builder.tick(SystemTime::now()));
             }
-            closed.extend(builder.tick(SystemTime::now()));
             next_tick = Instant::now() + TICK;
         }
-        keep(&store, closed, &mut today);
+        keep(&store, closed, &mut today, &mut recent);
     }
 }
 
@@ -299,7 +326,8 @@ fn backfill(store: &Store, visits: Vec<browser::Visit>) {
             metrics: atoshi_core::Metrics::default(),
         };
         let (label, topic) = data::meaning(&episode);
-        if store.append(&Record { episode, label, topic, source: Source::Backfill }).is_ok() {
+        let intent = Intent::heuristic(label, 0, 30, 0);
+        if store.append(&Record { episode, label, topic, intent, source: Source::Backfill }).is_ok() {
             stored += 1;
         }
     }
@@ -307,7 +335,7 @@ fn backfill(store: &Store, visits: Vec<browser::Visit>) {
 }
 
 /// Seals each closed Episode with its meaning into the store, and prints it.
-fn keep(store: &Store, episodes: Vec<Episode>, today: &mut Today) {
+fn keep(store: &Store, episodes: Vec<Episode>, today: &mut Today, recent: &mut Vec<Episode>) {
     if episodes.is_empty() {
         return;
     }
@@ -316,9 +344,13 @@ fn keep(store: &Store, episodes: Vec<Episode>, today: &mut Today) {
     }
     today.show();
     for episode in episodes {
-        println!("{}", show::episode_line(&episode));
-        let (label, topic) = data::meaning(&episode);
-        if let Err(error) = store.append(&Record { episode, label, topic, source: Source::Live }) {
+        let (label, topic, intent) = data::meaning_with_context(recent, &episode);
+        println!("{}", show::episode_line_with(&episode, label, topic.as_deref(), intent));
+        if recent.len() >= 3 {
+            recent.remove(0);
+        }
+        recent.push(episode.clone());
+        if let Err(error) = store.append(&Record { episode, label, topic, intent, source: Source::Live }) {
             eprintln!("atoshi: could not store an Episode: {error}");
         }
     }

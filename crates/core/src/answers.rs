@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 
-use crate::decision::{cosine, softmax};
+use crate::decision::{DecisionModel, cosine, softmax};
 use crate::embed::StaticModel;
 use crate::topics::Topics;
 use crate::labels::{Category, ContentType};
@@ -74,6 +74,67 @@ pub fn ask(twin: &Twin, model: &StaticModel, topics: &Topics, options: &[String]
     Ok(ranking)
 }
 
+/// Sanitized Twin state for Decision Model `Ask` calls (totals and fixed labels
+/// only; never sites, titles, authors, or Private time — ADR 0002).
+pub fn twin_evidence(twin: &Twin) -> String {
+    let round_pct = |s: f64| ((s * 20.0).round() / 20.0 * 100.0).round() as u32;
+    let topics: Vec<String> = topic_shares(twin)
+        .into_iter()
+        .take(6)
+        .map(|(name, share)| format!("{name} {}%", round_pct(share)))
+        .collect();
+    let formats: Vec<String> = twin
+        .content_type_shares
+        .iter()
+        .filter(|(ct, _)| *ct != ContentType::Other)
+        .take(4)
+        .map(|(ct, share)| format!("{} {}%", ct.name(), round_pct(*share)))
+        .collect();
+    let intents: Vec<String> = twin
+        .intent_shares
+        .iter()
+        .take(4)
+        .map(|(intent, share)| format!("{} {}%", intent.name(), round_pct(*share)))
+        .collect();
+    format!(
+        "{{topics: [{}], formats: [{}], task_intents: [{}], median_focus_min: {:.0}, checks: {}}}",
+        topics.join(", "),
+        formats.join(", "),
+        intents.join(", "),
+        (twin.focus.median_run / 60.0).round(),
+        twin.checks.count,
+    )
+}
+
+/// Ranks the Agent's options using a question-aware `DecisionModel` (Distil SLM
+/// or Google Gemini Decision 1) over sanitized Twin totals.
+pub fn ask_with_decider(
+    twin: &Twin,
+    decider: &dyn DecisionModel,
+    question: &str,
+    options: &[String],
+) -> Result<Vec<(usize, f32)>, String> {
+    if !(2..=MAX_OPTIONS).contains(&options.len()) {
+        return Err(format!("give between 2 and {MAX_OPTIONS} options"));
+    }
+    if twin.root.weight <= 0.0 {
+        return Err("the Twin has no Taste yet".into());
+    }
+    let evidence = twin_evidence(twin);
+    let refs: Vec<&str> = options.iter().map(String::as_str).collect();
+    let probs = decider.decide(&evidence, question, &refs);
+    if probs.len() != options.len() {
+        return Err("Decision Model returned an invalid option count".into());
+    }
+    let mut ranking: Vec<(usize, f32)> = probs
+        .into_iter()
+        .map(|p| (p * 20.0).round() / 20.0)
+        .enumerate()
+        .collect();
+    ranking.sort_by(|a, b| b.1.total_cmp(&a.1));
+    Ok(ranking)
+}
+
 /// A summary of one part of the Twin at one level.
 pub fn read(twin: &Twin, part: Part, level: Level) -> Value {
     let rounded = |share: f64| (share * 20.0).round() / 20.0;
@@ -106,6 +167,7 @@ pub fn read(twin: &Twin, part: Part, level: Level) -> Value {
                     "longest_focus_minutes": minutes(twin.focus.longest_run),
                     "breaks": twin.focus.breaks,
                     "checks": twin.checks.count,
+                    "task_intents": twin.intent_shares.iter().take(6).map(|(i, s)| json!({"intent": i.name(), "share": rounded(*s)})).collect::<Vec<_>>(),
                 }),
             }
         }
@@ -228,6 +290,7 @@ mod tests {
             },
             label: Label { category, content_type: ContentType::Video, activity: Some(Activity::Watching) },
             topic: Some(topic.into()),
+            intent: Some(crate::labels::Intent::DeepReading),
             source: Source::Live,
         }
     }
@@ -303,6 +366,29 @@ mod tests {
         assert_eq!(ranking[0].0, 1, "{ranking:?}");
         assert!(ranking[0].1 >= 0.6, "{ranking:?}");
         assert!(ranking.iter().all(|(_, p)| (p * 20.0 - (p * 20.0).round()).abs() < 1e-4));
+    }
+
+    #[test]
+    fn twin_evidence_and_decider_ask_leak_no_sites_or_private_topics() {
+        struct QuestionAwareFake;
+        impl DecisionModel for QuestionAwareFake {
+            fn decide(&self, state: &str, question: &str, options: &[&str]) -> Vec<f32> {
+                for leak in ["http", "youtube", "example", "Secret", "Private", "Politics"] {
+                    assert!(!state.contains(leak), "twin_evidence leaked `{leak}`: {state}");
+                }
+                if question.contains("light break") {
+                    vec![0.1, 0.9][..options.len()].to_vec()
+                } else {
+                    vec![0.85, 0.15][..options.len()].to_vec()
+                }
+            }
+        }
+        let t = twin();
+        let opts = vec!["45m Rust compiler talk".to_string(), "4m Champions League clip".to_string()];
+        let work = ask_with_decider(&t, &QuestionAwareFake, "deep coding session", &opts).unwrap();
+        let brk = ask_with_decider(&t, &QuestionAwareFake, "8 min light break", &opts).unwrap();
+        assert_eq!(work[0].0, 0);
+        assert_eq!(brk[0].0, 1);
     }
 
     fn test_model() -> Option<StaticModel> {

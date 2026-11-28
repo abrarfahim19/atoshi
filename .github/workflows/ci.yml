@@ -1,0 +1,27 @@
+name: CI & Privacy Invariants
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify-macos:
+    name: macOS Full Build, Data-Collection & Invariants
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run automated verification suite
+        run: chmod +x scripts/verify.sh && ./scripts/verify.sh --ci
+
+  verify-linux-core:
+    name: Linux OS-Neutral Core & Sensor Stub Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run core & invariant verification
+        run: chmod +x scripts/verify.sh && ./scripts/verify.sh --ci

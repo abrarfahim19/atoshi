@@ -14,6 +14,7 @@ use atoshi_core::{Store, Twin, View};
 use serde_json::{Value, json};
 
 use crate::agent::{self, Agent};
+use crate::backends::{ActiveDecider, BackendMode};
 use crate::relay::{read_frame, write_frame};
 use crate::{access, data, key, paths};
 
@@ -142,6 +143,10 @@ fn call(params: &Value, agent: &Agent) -> Value {
 }
 
 fn ask(arguments: &Value) -> Result<Value, String> {
+    let question = arguments
+        .get("question")
+        .and_then(Value::as_str)
+        .unwrap_or("Which option best fits the user?");
     let options: Vec<String> = arguments
         .get("options")
         .and_then(Value::as_array)
@@ -149,10 +154,17 @@ fn ask(arguments: &Value) -> Result<Value, String> {
         .iter()
         .filter_map(|option| option.as_str().map(String::from))
         .collect();
-    let (model, topics) = data::topic_model().ok_or("Atoshi's Topic model is not installed")?;
-    let ranking = answers::ask(&twin()?, model, topics, &options)?;
+    let twin = twin()?;
+    let decider = ActiveDecider::current(None);
+    let ranking = if matches!(decider.resolved, BackendMode::Distil | BackendMode::Gemini) {
+        answers::ask_with_decider(&twin, &decider, question, &options)?
+    } else {
+        let (model, topics) = data::topic_model().ok_or("Atoshi's Topic model is not installed")?;
+        answers::ask(&twin, model, topics, &options)?
+    };
     Ok(json!({
         "best": options[ranking[0].0],
+        "backend": decider.resolved.name(),
         "ranking": ranking
             .iter()
             .map(|(index, p)| json!({"option": options[*index], "probability": (f64::from(*p) * 100.0).round() / 100.0}))

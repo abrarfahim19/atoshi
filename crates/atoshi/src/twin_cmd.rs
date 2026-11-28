@@ -77,6 +77,10 @@ pub fn render(twin: &Twin) -> String {
         list(twin.content_type_shares.iter().map(|(c, s)| format!("{c} {}", percent(*s))).collect())
     ));
     out.push_str(&format!(
+        "Task Intents    {}\n",
+        list(twin.intent_shares.iter().map(|(i, s)| format!("{i} {}", percent(*s))).collect())
+    ));
+    out.push_str(&format!(
         "Activities      {}\n",
         list(twin.activity_time.iter().map(|(a, secs)| format!("{a} {}", duration(*secs))).collect())
     ));

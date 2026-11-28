@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use crate::seal::{Sealer, corrupt};
 
 use crate::episode::{Episode, EpisodeKind, Metrics, Place};
-use crate::labels::Label;
+use crate::labels::{Intent, Label};
 
 /// Where a Record came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +29,8 @@ pub struct Record {
     pub label: Label,
     /// The Topic path, e.g. `/Computers & Electronics/Programming`.
     pub topic: Option<String>,
+    /// Concrete task intent inferred across recent Episodes.
+    pub intent: Option<Intent>,
     pub source: Source,
 }
 
@@ -149,10 +151,13 @@ impl Record {
             "keys": e.metrics.keys,
             "clicks": e.metrics.clicks,
             "scrolls": e.metrics.scrolls,
+            "words": e.metrics.words,
+            "max_scroll_pct": e.metrics.max_scroll_pct,
             "category": self.label.category.name(),
             "content_type": self.label.content_type.name(),
             "activity": self.label.activity.map(|a| a.name()),
             "topic": self.topic,
+            "intent": self.intent.map(|i| i.name()),
             "source": match self.source { Source::Live => "live", Source::Backfill => "backfill" },
         })
     }
@@ -179,6 +184,8 @@ impl Record {
                 keys: number("keys")?,
                 clicks: number("clicks")?,
                 scrolls: number("scrolls")?,
+                words: number("words").unwrap_or(0) as u32,
+                max_scroll_pct: number("max_scroll_pct").unwrap_or(0).min(100) as u8,
             },
         };
         let label = Label {
@@ -189,8 +196,9 @@ impl Record {
                 None => None,
             },
         };
+        let intent = text("intent").and_then(|s| s.parse().ok());
         let source = if text("source")? == "backfill" { Source::Backfill } else { Source::Live };
-        Some(Self { episode, label, topic: text("topic").map(String::from), source })
+        Some(Self { episode, label, topic: text("topic").map(String::from), intent, source })
     }
 }
 
@@ -218,10 +226,11 @@ mod tests {
                 end: UNIX_EPOCH + Duration::from_secs(start_secs + 95),
                 kind: EpisodeKind::Active(place),
                 continued: false,
-                metrics: Metrics { attended: Duration::from_secs(80), keys: 3, clicks: 1, scrolls: 40 },
+                metrics: Metrics { attended: Duration::from_secs(80), keys: 3, clicks: 1, scrolls: 40, words: 1200, max_scroll_pct: 75 },
             },
             label: Label { category: Category::Learning, content_type: ContentType::Article, activity: Some(Activity::Reading) },
             topic: Some("/Computers & Electronics/Programming/Programming Languages".into()),
+            intent: Some(Intent::DeepReading),
             source: Source::Live,
         }
     }

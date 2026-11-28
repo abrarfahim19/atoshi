@@ -112,6 +112,7 @@ fn handle(mut stream: UnixStream, events: Events) {
         Some("native-host") => {}
         Some("mcp") => return crate::mcp::serve(stream),
         Some("control") => return control(stream),
+        Some("sensor") => return sensor_ingest(stream, events),
         _ => return,
     }
     eprintln!("atoshi: browser connected");
@@ -143,4 +144,106 @@ fn handle(mut stream: UnixStream, events: Events) {
         }
     }
     eprintln!("atoshi: browser disconnected");
+}
+
+/// Accepts privacy-safe Signals from external application adapters (`atoshi ingest`).
+/// When Paused, drops incoming frames immediately and informs the adapter so it
+/// stops at the source (Invariant 5).
+fn sensor_ingest(mut stream: UnixStream, events: Events) {
+    while let Ok(Some(frame)) = read_frame(&mut stream) {
+        if PAUSED.load(Ordering::SeqCst) {
+            let reply = serde_json::json!({"accepted": false, "paused": true, "signals": 0}).to_string();
+            if write_frame(&mut stream, reply.as_bytes()).is_err() {
+                return;
+            }
+            continue;
+        }
+        let signals = browser::adapter_signals(&frame, SystemTime::now());
+        let count = signals.len();
+        for sig in signals {
+            if events.send(Event::Signal(sig)).is_err() {
+                return;
+            }
+        }
+        let reply = serde_json::json!({"accepted": count > 0, "paused": false, "signals": count}).to_string();
+        if write_frame(&mut stream, reply.as_bytes()).is_err() {
+            return;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+    use atoshi_core::{EpisodeBuilder, Intent, Record, Rules, Source, Store};
+
+    #[test]
+    fn external_sensor_ingest_collects_sealed_episodes_and_honors_pause() {
+        let tmp = std::env::temp_dir().join(format!("atoshi-ingest-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+
+        let (events, rx) = std::sync::mpsc::channel::<Event>();
+        let (mut client, server_side) = UnixStream::pair().unwrap();
+        let ev_clone = events.clone();
+        let worker = std::thread::spawn(move || handle(server_side, ev_clone));
+
+        // 1. Live capture: send two app/page transitions + input counts over the sensor socket.
+        PAUSED.store(false, Ordering::SeqCst);
+        write_frame(&mut client, br#"{"type":"hello","relay":"sensor"}"#).unwrap();
+        write_frame(
+            &mut client,
+            br#"{"type":"app","app_id":"md.obsidian","app_name":"Obsidian","title":"Distributed Systems Notes","keys":140,"clicks":6}"#,
+        )
+        .unwrap();
+        let ack1 = String::from_utf8(read_frame(&mut client).unwrap().unwrap()).unwrap();
+        assert!(ack1.contains(r#""accepted":true"#) && ack1.contains(r#""signals":3"#));
+
+        // 2. Flip PAUSED on: sensor frames must be rejected at the socket boundary.
+        PAUSED.store(true, Ordering::SeqCst);
+        write_frame(
+            &mut client,
+            br#"{"type":"app","app_name":"SecretApp","title":"Should Never Be Recorded","keys":99}"#,
+        )
+        .unwrap();
+        let ack_paused = String::from_utf8(read_frame(&mut client).unwrap().unwrap()).unwrap();
+        assert!(ack_paused.contains(r#""accepted":false"#) && ack_paused.contains(r#""paused":true"#));
+        PAUSED.store(false, Ordering::SeqCst);
+
+        drop(client);
+        worker.join().unwrap();
+
+        // 3. Drain collected Signals through EpisodeBuilder -> sealed Store and verify privacy on disk.
+        let mut builder = EpisodeBuilder::new(Rules::default());
+        let t0 = SystemTime::UNIX_EPOCH + Duration::from_secs(1_760_000_000);
+        let mut idx = 0u64;
+        while let Ok(Event::Signal(mut sig)) = rx.try_recv() {
+            sig.at = t0 + Duration::from_secs(idx * 5);
+            idx += 1;
+            let _ = builder.push(sig);
+        }
+        let episodes = builder.flush(t0 + Duration::from_secs(90));
+        assert_eq!(episodes.len(), 1, "Obsidian session must close into 1 Episode, SecretApp dropped");
+        assert_eq!(episodes[0].metrics.keys, 140);
+
+        let key = [7u8; 32];
+        let store = Store::open(tmp.join("episodes"), &key).unwrap();
+        for ep in episodes {
+            let (label, topic) = crate::data::meaning(&ep);
+            let intent = Intent::heuristic(label, ep.metrics.keys, ep.metrics.attended.as_secs(), 0);
+            store.append(&Record { episode: ep, label, topic, intent, source: Source::Live }).unwrap();
+        }
+        let stored = store.read_all().unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].intent, Some(Intent::Writing));
+
+        // Raw sealed bytes on disk must never contain the window title in cleartext.
+        for entry in fs::read_dir(tmp.join("episodes")).unwrap() {
+            let bytes = fs::read(entry.unwrap().path()).unwrap();
+            assert!(!String::from_utf8_lossy(&bytes).contains("Distributed Systems Notes"));
+            assert!(!String::from_utf8_lossy(&bytes).contains("SecretApp"));
+        }
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

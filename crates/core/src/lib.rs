@@ -19,7 +19,7 @@ pub mod twin;
 pub mod x;
 
 pub use episode::{Episode, EpisodeBuilder, EpisodeKind, Metrics, Place, Rules};
-pub use labels::{Activity, Category, ContentType, Label, Labels};
+pub use labels::{Activity, Category, ContentType, Intent, Label, Labels};
 pub use decision::{DecisionModel, EmbeddingDecider};
 pub use embed::StaticModel;
 pub use signal::{Signal, SignalKind};

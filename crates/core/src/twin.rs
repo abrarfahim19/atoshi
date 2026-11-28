@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, SystemTime};
 
 use crate::episode::EpisodeKind;
-use crate::labels::{Activity, Category, ContentType};
+use crate::labels::{Activity, Category, ContentType, Intent};
 use crate::store::{Record, Source};
 
 /// Evidence at which Confidence reaches one half.
@@ -106,6 +106,7 @@ pub struct Twin {
     pub root: Node,
     pub category_shares: Vec<(Category, f64)>,
     pub content_type_shares: Vec<(ContentType, f64)>,
+    pub intent_shares: Vec<(Intent, f64)>,
     pub activity_time: Vec<(Activity, f64)>,
     pub focus: Focus,
     pub checks: Checks,
@@ -121,6 +122,7 @@ impl Twin {
         let mut root = Node::new("You");
         let mut categories: BTreeMap<Category, f64> = BTreeMap::new();
         let mut content_types: BTreeMap<ContentType, f64> = BTreeMap::new();
+        let mut intents: BTreeMap<Intent, f64> = BTreeMap::new();
         let mut activities: BTreeMap<Activity, f64> = BTreeMap::new();
         for record in &in_view {
             if matches!(record.episode.kind, EpisodeKind::Break) {
@@ -130,6 +132,11 @@ impl Twin {
             let weight = seconds(record) * decay;
             *categories.entry(record.label.category).or_default() += weight;
             *content_types.entry(record.label.content_type).or_default() += weight;
+            if record.label.category != Category::Private
+                && let Some(intent) = record.intent
+            {
+                *intents.entry(intent).or_default() += weight;
+            }
             if let Some(activity) = record.label.activity {
                 *activities.entry(activity).or_default() += weight;
             }
@@ -144,6 +151,7 @@ impl Twin {
             root,
             category_shares: shares(categories),
             content_type_shares: shares(content_types),
+            intent_shares: shares(intents),
             activity_time: activities.into_iter().collect(),
             focus: focus(&in_view),
             checks: checks(&in_view),
@@ -289,6 +297,7 @@ mod tests {
             },
             label: Label { category, content_type: ContentType::Other, activity: None },
             topic: topic.map(String::from),
+            intent: Some(Intent::Research),
             source: Source::Live,
         }
     }
