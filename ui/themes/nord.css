@@ -11,6 +11,7 @@
   --cool: #5e81ac;   /* low confidence: glacier blue */
   --warm: #ebcb8b;   /* high confidence: aurora gold */
   --accent: #88c0d0; /* nord frost cyan */
+  --on-accent: #1d212a;
   --ok: #a3be8c;
   --danger: #d08770;
 }

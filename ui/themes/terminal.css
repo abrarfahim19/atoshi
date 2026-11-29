@@ -11,6 +11,7 @@
   --cool: #225533;   /* low confidence: dim phosphor */
   --warm: #ffb000;   /* high confidence: amber CRT */
   --accent: #4af626; /* crisp phosphor green */
+  --on-accent: #060a06;
   --ok: #4af626;
   --danger: #ffb000;
 }

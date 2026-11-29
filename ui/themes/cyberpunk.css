@@ -12,6 +12,7 @@
   --cool: #154c79;   /* low confidence: deep cyber blue */
   --warm: #ff2a85;   /* high confidence: neon magenta */
   --accent: #00f0ff; /* neon cyan */
+  --on-accent: #05060d;
   --ok: #00f0ff;
   --danger: #ff2a85;
 }
@@ -34,7 +35,7 @@ html, body {
 .brand-mark, .chat-hero .ico { background: var(--accent); color: #05060d; box-shadow: 0 0 14px rgba(0, 240, 255, 0.45); }
 .card-head h2, .section-head h2 { color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase; font-size: 12px; }
 
-.card, .kpis, .summary-strip, .sidebar {
+.card, .kpi, .sidebar {
   border-color: rgba(0, 240, 255, 0.25);
   box-shadow: 0 0 24px rgba(0, 240, 255, 0.06), inset 0 0 18px rgba(255, 42, 133, 0.03);
 }

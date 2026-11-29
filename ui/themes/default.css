@@ -1,35 +1,43 @@
-/* Atoshi default theme. A theme is only these variables; copy this file to
-   your Atoshi data folder as theme.css to make your own.
+/* Atoshi default theme, after the Museful design system: ink on a sand canvas,
+   brand purple, and raised controls on a hard edge. A theme is only these
+   variables; copy this file to your Atoshi data folder as theme.css to make
+   your own.
 
    Required: --font --mono --bg --panel --fg --muted --line --cool --warm --accent
-   Optional: --ok --danger (fall back to sensible defaults when missing). */
+   Optional: --ok --danger --on-accent --accent-2 --on-accent-2 --edge
+   (fall back to sensible defaults when missing). A theme with a
+   :root[data-theme="dark"] block gets the light/dark toggle. */
 :root {
-  color-scheme: light dark;
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  color-scheme: light;
+  --font: "Inter Tight", "Inter", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
-  --bg: #f5f4f1;      /* app canvas */
-  --panel: #ffffff;   /* cards, sidebar */
-  --fg: #18181b;      /* primary text */
-  --muted: #6b6b73;   /* secondary text, 4.6:1 on --bg */
-  --line: #e5e3de;    /* hairlines and borders */
-  --cool: #c2ccd8;    /* Tree heat: little evidence yet */
-  --warm: #e8590c;    /* Tree heat: sure */
-  --accent: #18181b;  /* primary actions, selected states */
-  --ok: #15803d;
-  --danger: #c2410c;
+  --bg: #fcfaf7;        /* sand canvas */
+  --panel: #ffffff;     /* cards, sidebar */
+  --fg: #141b34;        /* ink */
+  --muted: #666c79;     /* secondary text, 5.3:1 on --bg */
+  --line: #e6e7e9;      /* hairlines and borders */
+  --edge: #efeff1;      /* band under raised controls */
+  --cool: #bfc2c7;      /* Tree heat: little evidence yet */
+  --warm: #532de2;      /* Tree heat: sure */
+  --accent: #461edc;    /* primary actions, selected states */
+  --on-accent: #ffffff;
+  --accent-2: #ffff01;  /* secondary actions */
+  --on-accent-2: #141b34;
+  --ok: #147638;
+  --danger: #cc2a2a;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d0d0f;
-    --panel: #151518;
-    --fg: #ececef;
-    --muted: #93939b;
-    --line: #26262b;
-    --cool: #3b4554;
-    --warm: #ff7a2e;
-    --accent: #ececef;
-    --ok: #4ade80;
-    --danger: #fb923c;
-  }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0c1020;
+  --panel: #151a2c;
+  --fg: #eef0f5;
+  --muted: #9ba1b0;
+  --line: #2b3247;
+  --edge: rgb(0 0 0 / 0.45);
+  --cool: #3a4259;
+  --warm: #8b6dff;
+  --accent: #6741f6;
+  --ok: #1faa3d;
+  --danger: #ff6b6b;
 }
