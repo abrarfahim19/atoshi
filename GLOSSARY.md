@@ -28,6 +28,10 @@ _Avoid_: Movement, event, telemetry, raw data
 The user-controlled state in which every Sensor is switched off and nothing is recorded.
 _Avoid_: Private mode, incognito, off
 
+**Class Filter**:
+The user-controlled Settings toggle table (`tracking.json`) choosing which Categories, Intents, and Activities Atoshi records and includes in the Twin.
+_Avoid_: Blacklist, blocklist, mute rules
+
 **Clip**:
 A copy the user made, kept only as its meaning (kind, length, Topic, and where it came from), never the text itself.
 _Avoid_: Clipboard item, snippet

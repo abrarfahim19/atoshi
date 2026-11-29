@@ -25,6 +25,7 @@ mod show;
 mod snapshot;
 mod stop;
 mod twin_cmd;
+mod ui_api;
 mod view;
 
 use std::process::ExitCode;
@@ -33,9 +34,9 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 use atoshi_core::x::{XBatch, XLog, XPost};
-use atoshi_core::{Episode, EpisodeBuilder, Intent, Record, Rules, Signal, SignalKind, Source, Store};
+use atoshi_core::{Category, Episode, EpisodeBuilder, Intent, Record, Rules, Signal, SignalKind, Source, Store};
 
-const USAGE: &str = "usage: atoshi [pause | resume | status | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
+const USAGE: &str = "usage: atoshi [pause | resume | status | settings [status|enable <Class>|disable <Class>|preset <name>] | chat [--long] <question> | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
 
 /// How often presence is sampled and held Episodes are released (≤ 0.1 wakeups/s).
 const TICK: Duration = Duration::from_secs(10);
@@ -70,6 +71,8 @@ fn main() -> ExitCode {
             relay::native_host()
         }
         Some("install-native-host") => install::native_host(args.get(1).map(String::as_str)),
+        Some("settings") => ui_api::settings_cmd(&args[1..]),
+        Some("chat" | "ask-twin") => ui_api::chat_cmd(&args[1..]),
         Some("ingest") => relay::ingest(&args[1..]),
         Some("theme") => view::theme_cmd(&args[1..]),
         Some("backend") => decide_cmd::backend(&args[1..]),
@@ -118,6 +121,9 @@ fn app() -> ExitCode {
     if let Err(error) = server::serve(events.clone()) {
         eprintln!("atoshi: {error}");
         return ExitCode::FAILURE;
+    }
+    if let Err(error) = ui_api::serve() {
+        eprintln!("atoshi: warning: dashboard interactive API unavailable ({error})");
     }
     data::labels();
     data::topic_model();
@@ -281,11 +287,16 @@ impl Today {
     fn from_store(store: &Store) -> Self {
         let now = SystemTime::now();
         let day = show::local_day(now);
+        let settings = data::tracking_settings();
         let attended = store
             .read(now - Duration::from_secs(86_400), now + Duration::from_secs(1))
             .unwrap_or_default()
             .iter()
-            .filter(|record| record.source == Source::Live && show::local_day(record.episode.start) == day)
+            .filter(|record| {
+                record.source == Source::Live
+                    && show::local_day(record.episode.start) == day
+                    && settings.allows_record(record)
+            })
             .map(|record| record.episode.metrics.attended)
             .sum();
         Self { day, attended }
@@ -309,8 +320,11 @@ impl Today {
 }
 
 /// Seals a batch of posts seen on X. Each post's text picks its Topic here,
-/// in memory, and is dropped.
+/// in memory, and is dropped. Skips storage when `Social` is disabled in Settings.
 fn keep_x(x_log: &XLog, surface: String, seen: Vec<browser::SeenPost>) {
+    if !data::tracking_settings().is_category_enabled(Category::Social) {
+        return;
+    }
     let now = SystemTime::now();
     let posts: Vec<XPost> = seen
         .into_iter()
@@ -365,6 +379,9 @@ fn backfill(store: &Store, visits: Vec<browser::Visit>) {
         };
         let (label, topic) = data::meaning(&episode);
         let intent = Intent::heuristic(label, 0, 30, 0);
+        if !data::tracking_settings().allows_episode(&episode.kind, label, intent) {
+            continue;
+        }
         if store.append(&Record { episode, label, topic, intent, source: Source::Backfill }).is_ok() {
             stored += 1;
         }
@@ -373,9 +390,14 @@ fn backfill(store: &Store, visits: Vec<browser::Visit>) {
 }
 
 /// Seals each closed Episode with its meaning into the store, and prints it.
+/// Episodes matching a class muted in `Settings` are skipped before sealing.
 fn keep(store: &Store, episodes: Vec<Episode>, recent: &mut Vec<Episode>) {
+    let settings = data::tracking_settings();
     for episode in episodes {
         let (label, topic, intent) = data::meaning_with_context(recent, &episode);
+        if !settings.allows_episode(&episode.kind, label, intent) {
+            continue;
+        }
         println!("{}", show::episode_line_with(&episode, label, topic.as_deref(), intent));
         if recent.len() >= 3 {
             recent.remove(0);

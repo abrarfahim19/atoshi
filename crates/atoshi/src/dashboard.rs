@@ -6,10 +6,10 @@ use std::cell::RefCell;
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2_app_kit::{NSApplication, NSBackingStoreType, NSWindow, NSWindowStyleMask};
-use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSPoint, NSRect, NSSize, NSString, NSURL};
 use objc2_web_kit::{WKWebView, WKWebViewConfiguration};
 
-use crate::view;
+use crate::{ui_api, view};
 
 struct Dashboard {
     window: Retained<NSWindow>,
@@ -30,9 +30,10 @@ pub fn open() {
             return;
         }
     };
+    let base_url = ui_api::endpoint().and_then(|ep| NSURL::URLWithString(&NSString::from_str(&format!("{}/", ep.url))));
     DASHBOARD.with_borrow_mut(|slot| {
         let dashboard = slot.get_or_insert_with(|| create(mtm));
-        unsafe { dashboard.web.loadHTMLString_baseURL(&NSString::from_str(&html), None) };
+        unsafe { dashboard.web.loadHTMLString_baseURL(&NSString::from_str(&html), base_url.as_deref()) };
         dashboard.window.makeKeyAndOrderFront(None);
     });
     NSApplication::sharedApplication(mtm).activate();

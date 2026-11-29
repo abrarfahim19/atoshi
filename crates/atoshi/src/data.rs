@@ -2,11 +2,14 @@
 //! folder), the Model2Vec model for Topics, and multi-Episode Intent decisions.
 
 use std::fs;
-use std::sync::OnceLock;
+use std::path::PathBuf;
+use std::sync::{OnceLock, RwLock};
 use std::sync::atomic::Ordering;
 
 use atoshi_core::decision::{decide_intent, decide_unknown_category};
-use atoshi_core::{Category, ContentType, Episode, EpisodeKind, Intent, Label, Labels, StaticModel, Topics};
+use atoshi_core::{
+    Category, ContentType, Episode, EpisodeKind, Intent, Label, Labels, StaticModel, Topics, TrackingSettings,
+};
 
 use crate::backends::{ActiveDecider, BackendMode};
 use crate::{PAUSED, paths};
@@ -106,6 +109,74 @@ pub fn meaning_with_context(history: &[Episode], episode: &Episode) -> (Label, O
         episode.metrics.max_scroll_pct,
     );
     (label, topic, intent)
+}
+
+/// Active Class Filter (`<data_dir>/tracking.json`), cached in memory per `data_dir`
+/// so live capture checks cost zero disk I/O while UI/CLI toggles take effect immediately.
+pub fn tracking_settings() -> TrackingSettings {
+    let dir = paths::data_dir();
+    let lock = tracking_cache();
+    if let Ok(guard) = lock.read()
+        && let Some((cached_dir, settings)) = guard.as_ref()
+        && *cached_dir == dir
+    {
+        return settings.clone();
+    }
+    let loaded = load_tracking_from_disk(&dir);
+    set_cached_tracking(dir, loaded.clone());
+    loaded
+}
+
+/// Applies `mutate` to the current `TrackingSettings`, persists `<data_dir>/tracking.json`
+/// atomically (mode `0600`), and updates the in-memory cache immediately.
+pub fn update_tracking_settings(
+    mutate: impl FnOnce(&mut TrackingSettings) -> Result<(), String>,
+) -> Result<TrackingSettings, String> {
+    let dir = paths::data_dir();
+    let mut current = load_tracking_from_disk(&dir);
+    mutate(&mut current)?;
+    save_tracking_to_disk(&dir, &current)?;
+    set_cached_tracking(dir, current.clone());
+    Ok(current)
+}
+
+fn tracking_cache() -> &'static RwLock<Option<(PathBuf, TrackingSettings)>> {
+    static CACHE: OnceLock<RwLock<Option<(PathBuf, TrackingSettings)>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(None))
+}
+
+fn set_cached_tracking(dir: PathBuf, settings: TrackingSettings) {
+    if let Ok(mut guard) = tracking_cache().write() {
+        *guard = Some((dir, settings));
+    }
+}
+
+fn load_tracking_from_disk(dir: &std::path::Path) -> TrackingSettings {
+    let file = dir.join("tracking.json");
+    fs::read_to_string(file)
+        .ok()
+        .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
+        .map(|v| TrackingSettings::from_json(&v))
+        .unwrap_or_default()
+}
+
+fn save_tracking_to_disk(dir: &std::path::Path, settings: &TrackingSettings) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let tmp = dir.join("tracking.json.tmp");
+    let dst = dir.join("tracking.json");
+    let body = serde_json::to_string_pretty(&settings.to_json()).map_err(|e| e.to_string())?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)
+        .map_err(|e| e.to_string())?;
+    file.write_all(body.as_bytes()).and_then(|()| file.write_all(b"\n")).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &dst).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

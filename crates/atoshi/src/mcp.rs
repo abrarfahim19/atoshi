@@ -181,10 +181,14 @@ fn read(arguments: &Value) -> Result<(String, Value), String> {
         _ => (Level::Coarse, "coarse"),
     };
     let summary = if part == Part::XMirror {
-        let log = key::store_key()
-            .and_then(|key| XLog::open(paths::data_dir().join("x"), &key))
-            .map_err(|error| format!("cannot open the X log: {error}"))?;
-        let batches = log.read_all().map_err(|error| format!("cannot read the X log: {error}"))?;
+        let batches = if !data::tracking_settings().is_category_enabled(atoshi_core::Category::Social) {
+            Vec::new()
+        } else {
+            let log = key::store_key()
+                .and_then(|key| XLog::open(paths::data_dir().join("x"), &key))
+                .map_err(|error| format!("cannot open the X log: {error}"))?;
+            log.read_all().map_err(|error| format!("cannot read the X log: {error}"))?
+        };
         answers::read_mirror(&Mirror::build(&batches, SystemTime::now(), View::Now), level)
     } else {
         answers::read(&twin()?, part, level)
@@ -192,12 +196,13 @@ fn read(arguments: &Value) -> Result<(String, Value), String> {
     Ok((format!("read:{part_name}:{level_name}"), summary))
 }
 
-/// The Twin as of now (the last 28 days), read fresh from the store.
+/// The Twin as of now (the last 28 days), read fresh from the store and filtered by Settings.
 fn twin() -> Result<Twin, String> {
     let store = key::store_key()
         .and_then(|key| Store::open(paths::data_dir().join("episodes"), &key))
         .map_err(|error| format!("cannot open the store: {error}"))?;
-    let records = store.read_all().map_err(|error| format!("cannot read the store: {error}"))?;
+    let all_records = store.read_all().map_err(|error| format!("cannot read the store: {error}"))?;
+    let records = data::tracking_settings().filter_records(&all_records);
     Ok(Twin::build(&records, SystemTime::now(), View::Now))
 }
 

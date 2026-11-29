@@ -5,13 +5,14 @@
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
 
+use atoshi_core::insights::TwinDigest;
 use atoshi_core::ledger::{Entry, Ledger};
 use atoshi_core::twin::{Node, Twin, View};
 use atoshi_core::x::{Mirror, XLog};
-use atoshi_core::{Record, Store};
+use atoshi_core::{Category, Record, Store, TrackingSettings};
 use serde_json::{Value, json};
 
-use crate::{backends, key, paths, show};
+use crate::{backends, data, key, paths, show, ui_api};
 
 const PAGE: &str = include_str!("../../../ui/index.html");
 const DEFAULT_THEME: &str = include_str!("../../../ui/themes/default.css");
@@ -69,21 +70,57 @@ fn write_theme(target: &std::path::Path, css: &str, label: &str) -> ExitCode {
     }
 }
 
-/// The page for the current state of this machine's Twin.
-pub fn current_page() -> Result<String, String> {
+/// Current dashboard JSON state (`window.ATOSHI` payload), used both for initial
+/// HTML rendering and live `/api/state` & `/api/settings` updates.
+pub fn current_data_json() -> Result<Value, String> {
     let key = key::store_key().map_err(|e| e.to_string())?;
-    let records = Store::open(paths::data_dir().join("episodes"), &key)
+    let all_records = Store::open(paths::data_dir().join("episodes"), &key)
         .and_then(|store| store.read_all())
         .map_err(|e| format!("store: {e}"))?;
-    let batches = XLog::open(paths::data_dir().join("x"), &key).and_then(|log| log.read_all()).unwrap_or_default();
+    let all_batches = XLog::open(paths::data_dir().join("x"), &key).and_then(|log| log.read_all()).unwrap_or_default();
     let ledger = Ledger::open(paths::data_dir().join("ledger.sealed"), &key).map(|(_, entries)| entries).unwrap_or_default();
-    // A theme.css in the data folder replaces the default theme.
-    let theme = std::fs::read_to_string(paths::data_dir().join("theme.css")).unwrap_or_else(|_| DEFAULT_THEME.to_string());
-    Ok(page(&records, &batches, &ledger, &theme, SystemTime::now()))
+    let settings = data::tracking_settings();
+    Ok(build_data_json(&all_records, &all_batches, &ledger, &settings, SystemTime::now()))
 }
 
+/// The page for the current state of this machine's Twin.
+pub fn current_page() -> Result<String, String> {
+    let data = current_data_json()?;
+    // A theme.css in the data folder replaces the default theme.
+    let theme = std::fs::read_to_string(paths::data_dir().join("theme.css")).unwrap_or_else(|_| DEFAULT_THEME.to_string());
+    Ok(render_page_html(&data, &theme))
+}
+
+#[cfg(test)]
 pub fn page(records: &[Record], batches: &[atoshi_core::x::XBatch], ledger: &[Entry], theme: &str, now: SystemTime) -> String {
-    let twin_view = |view| twin_json(&Twin::build(records, now, view));
+    let settings = TrackingSettings::default();
+    let data = build_data_json(records, batches, ledger, &settings, now);
+    render_page_html(&data, theme)
+}
+
+fn render_page_html(data: &Value, theme: &str) -> String {
+    // `</` inside JSON could end the script element early.
+    let serialized = data.to_string().replace("</", "<\\/");
+    PAGE.replacen("/*ATOSHI_THEME*/", theme, 1)
+        .replacen("/*ATOSHI_DATA*/", &format!("window.ATOSHI = {serialized};"), 1)
+}
+
+fn build_data_json(
+    all_records: &[Record],
+    all_batches: &[atoshi_core::x::XBatch],
+    ledger: &[Entry],
+    settings: &TrackingSettings,
+    now: SystemTime,
+) -> Value {
+    let records = settings.filter_records(all_records);
+    let empty_batches = Vec::new();
+    let batches: &[atoshi_core::x::XBatch] = if settings.is_category_enabled(Category::Social) {
+        all_batches
+    } else {
+        &empty_batches
+    };
+
+    let twin_view = |view| twin_json(&Twin::build(&records, now, view));
     let mirror_view = |view| {
         let mirror = Mirror::build(batches, now, view);
         if mirror.viewable_posts > 0.0 { mirror_json(&mirror) } else { Value::Null }
@@ -97,9 +134,17 @@ pub fn page(records: &[Record], batches: &[atoshi_core::x::XBatch], ledger: &[En
             filters.insert(content_type.name().to_string(), json!({ "now": tree(View::Now), "long": tree(View::LongTerm) }));
         }
     }
+    let digest_now = TwinDigest::build(&records, batches, now, View::Now, &show::local_hour);
+    let digest_long = TwinDigest::build(&records, batches, now, View::LongTerm, &show::local_hour);
     let (_, backend_label) = backends::active_backend(None);
-    let data = json!({
+    json!({
         "backend": backend_label,
+        "api": ui_api::endpoint_json(),
+        "settings": settings.dashboard_json(all_records),
+        "digest": {
+            "now": digest_now.summary_json(),
+            "long": digest_long.summary_json(),
+        },
         "views": { "now": twin_view(View::Now), "long": twin_view(View::LongTerm) },
         "filters": filters,
         "mirror": { "now": mirror_view(View::Now), "long": mirror_view(View::LongTerm) },
@@ -110,10 +155,7 @@ pub fn page(records: &[Record], batches: &[atoshi_core::x::XBatch], ledger: &[En
             "purpose": entry.purpose,
             "answered": entry.answer.is_some(),
         })).collect::<Vec<_>>(),
-    });
-    // `</` inside JSON could end the script element early.
-    let data = data.to_string().replace("</", "<\\/");
-    PAGE.replacen("/*ATOSHI_THEME*/", theme, 1).replacen("/*ATOSHI_DATA*/", &format!("window.ATOSHI = {data};"), 1)
+    })
 }
 
 fn twin_json(twin: &Twin) -> Value {

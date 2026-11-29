@@ -1,0 +1,411 @@
+//! Local authenticated loopback HTTP bridge (`127.0.0.1:0` + 256-bit bearer token)
+//! for the Dashboard's **Settings** (Class Filter toggles) and **Ask Twin** (SLM Chat)
+//! tabs, plus matching CLI subcommands (`atoshi settings`, `atoshi chat`).
+
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::process::ExitCode;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant, SystemTime};
+
+use atoshi_core::insights::{TwinDigest, analyze_question};
+use atoshi_core::store::random_bytes;
+use atoshi_core::twin::View;
+use atoshi_core::x::XLog;
+use atoshi_core::{Category, Store};
+use serde_json::{Value, json};
+
+use crate::backends::{ActiveDecider, active_backend};
+use crate::{data, key, paths, show, view};
+
+#[derive(Debug, Clone)]
+pub struct UiEndpoint {
+    pub url: String,
+    pub token: String,
+}
+
+static ENDPOINT: OnceLock<UiEndpoint> = OnceLock::new();
+
+pub fn endpoint() -> Option<&'static UiEndpoint> {
+    ENDPOINT.get()
+}
+
+pub fn endpoint_json() -> Value {
+    match endpoint() {
+        Some(ep) => json!({ "url": ep.url, "token": ep.token }),
+        None => Value::Null,
+    }
+}
+
+/// Starts the loopback-only (`127.0.0.1:0`) UI API server once per app process.
+pub fn serve() -> Result<&'static UiEndpoint, String> {
+    if let Some(ep) = ENDPOINT.get() {
+        return Ok(ep);
+    }
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| format!("ui api bind: {e}"))?;
+    let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+    let token = hex_encode(&random_bytes::<32>().map_err(|e| e.to_string())?);
+    let ep = UiEndpoint {
+        url: format!("http://127.0.0.1:{port}"),
+        token: token.clone(),
+    };
+    let _ = ENDPOINT.set(ep);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let expected = token.clone();
+            std::thread::spawn(move || {
+                let _ = handle_http(stream, &expected);
+            });
+        }
+    });
+    Ok(ENDPOINT.get().expect("UI endpoint initialized"))
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+fn handle_http(mut stream: TcpStream, expected_token: &str) -> Result<(), String> {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+
+    let (method, path, headers, body) = read_http_request(&mut stream)?;
+    if method == "OPTIONS" {
+        return write_http_json(&mut stream, 204, b"");
+    }
+
+    let provided = headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("x-atoshi-token"))
+        .map(|(_, v)| v.as_str())
+        .unwrap_or_default();
+    if !constant_time_eq(provided.as_bytes(), expected_token.as_bytes()) {
+        let err = json!({"error": "unauthorized"}).to_string();
+        return write_http_json(&mut stream, 403, err.as_bytes());
+    }
+
+    let (status, payload) = dispatch_api(&method, &path, &body);
+    let bytes = payload.to_string().into_bytes();
+    write_http_json(&mut stream, status, &bytes)
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() || a.is_empty() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+pub fn dispatch_api(method: &str, path: &str, body: &[u8]) -> (u16, Value) {
+    match (method, path) {
+        ("GET", "/api/state") => match view::current_data_json() {
+            Ok(state) => (200, state),
+            Err(err) => (500, json!({"error": err})),
+        },
+        ("POST", "/api/settings") => {
+            let Ok(req) = serde_json::from_slice::<Value>(body) else {
+                return (400, json!({"error": "invalid JSON body"}));
+            };
+            let update_res = data::update_tracking_settings(|settings| {
+                if let Some(preset) = req.get("preset").and_then(Value::as_str) {
+                    return settings.apply_preset(preset);
+                }
+                let kind = req.get("kind").and_then(Value::as_str);
+                let name = req.get("name").and_then(Value::as_str).ok_or("missing `name`")?;
+                let enabled = req.get("enabled").and_then(Value::as_bool).ok_or("missing `enabled` bool")?;
+                settings.set_by_name(kind, name, enabled)
+            });
+            match update_res.and_then(|_| view::current_data_json()) {
+                Ok(state) => (200, state),
+                Err(err) => (400, json!({"error": err})),
+            }
+        }
+        ("POST", "/api/chat") => {
+            let Ok(req) = serde_json::from_slice::<Value>(body) else {
+                return (400, json!({"error": "invalid JSON body"}));
+            };
+            let question = req.get("question").and_then(Value::as_str).unwrap_or_default().trim();
+            if question.is_empty() {
+                return (400, json!({"error": "enter a question first"}));
+            }
+            let view_mode = match req.get("view").and_then(Value::as_str) {
+                Some("long") => View::LongTerm,
+                _ => View::Now,
+            };
+            match run_chat_query(question, view_mode) {
+                Ok(reply) => (200, reply),
+                Err(err) => (500, json!({"error": err})),
+            }
+        }
+        _ => (404, json!({"error": "not found"})),
+    }
+}
+
+/// Executes the full Personal Twin Chat pipeline:
+/// 1. Loads sealed `Record`s + `XBatch`es and filters by `TrackingSettings`.
+/// 2. Computes deterministic `TwinDigest` metrics in Rust.
+/// 3. Queries the active Decision Model (`Distil Qwen3-0.6B` / `Gemini` / `Model2Vec`)
+///    for calibrated query routing + behavioural diagnosis.
+/// 4. Optionally attaches a digit-verified grounded takeaway sentence from local `llama-server`.
+pub fn run_chat_query(question: &str, view_mode: View) -> Result<Value, String> {
+    let started = Instant::now();
+    let key = key::store_key().map_err(|e| e.to_string())?;
+    let all_records = Store::open(paths::data_dir().join("episodes"), &key)
+        .and_then(|s| s.read_all())
+        .map_err(|e| format!("store: {e}"))?;
+    let settings = data::tracking_settings();
+    let records = settings.filter_records(&all_records);
+    let batches = if settings.is_category_enabled(Category::Social) {
+        XLog::open(paths::data_dir().join("x"), &key).and_then(|l| l.read_all()).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+
+    let digest = TwinDigest::build(&records, &batches, SystemTime::now(), view_mode, &show::local_hour);
+    let decider = ActiveDecider::current(None);
+    let (_, backend_label) = active_backend(None);
+    let analysis = analyze_question(&decider, &digest, question);
+
+    let latency_ms = started.elapsed().as_millis() as u64;
+    let mut out = analysis.to_json();
+    out["backend"] = json!(backend_label);
+    out["latency_ms"] = json!(latency_ms);
+    out["view"] = json!(match view_mode {
+        View::Now => "now",
+        View::LongTerm => "long",
+    });
+    Ok(out)
+}
+
+fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, Vec<(String, String)>, Vec<u8>), String> {
+    let mut buf = Vec::with_capacity(2048);
+    let mut chunk = [0u8; 1024];
+    let header_end = loop {
+        let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Err("empty HTTP request".into());
+        }
+        buf.extend_from_slice(&chunk[..n]);
+        if let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+            break pos;
+        }
+        if buf.len() > 16 * 1024 {
+            return Err("HTTP headers too large".into());
+        }
+    };
+    let head = String::from_utf8_lossy(&buf[..header_end]).to_string();
+    let mut lines = head.lines();
+    let req_line = lines.next().ok_or("missing request line")?;
+    let mut parts = req_line.split_whitespace();
+    let method = parts.next().ok_or("missing method")?.to_string();
+    let raw_path = parts.next().ok_or("missing path")?;
+    let path = raw_path.split('?').next().unwrap_or(raw_path).to_string();
+
+    let mut headers = Vec::new();
+    let mut content_length = 0usize;
+    for line in lines {
+        if let Some((k, v)) = line.split_once(':') {
+            let (k, v) = (k.trim().to_string(), v.trim().to_string());
+            if k.eq_ignore_ascii_case("content-length") {
+                content_length = v.parse::<usize>().unwrap_or(0);
+            }
+            headers.push((k, v));
+        }
+    }
+    if content_length > 64 * 1024 {
+        return Err("HTTP body exceeds 64 KB limit".into());
+    }
+    let mut body = buf[header_end + 4..].to_vec();
+    while body.len() < content_length {
+        let n = stream.read(&mut chunk).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        body.extend_from_slice(&chunk[..n]);
+    }
+    body.truncate(content_length);
+    Ok((method, path, headers, body))
+}
+
+fn write_http_json(stream: &mut TcpStream, status: u16, body: &[u8]) -> Result<(), String> {
+    let reason = match status {
+        200 => "OK",
+        204 => "No Content",
+        400 => "Bad Request",
+        403 => "Forbidden",
+        404 => "Not Found",
+        _ => "Internal Server Error",
+    };
+    let head = format!(
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-Atoshi-Token\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    stream
+        .write_all(head.as_bytes())
+        .and_then(|()| stream.write_all(body))
+        .map_err(|e| e.to_string())
+}
+
+/// `atoshi settings [status | enable <class> | disable <class> | preset <all|work_focus|privacy_strict>]`
+pub fn settings_cmd(args: &[String]) -> ExitCode {
+    const USAGE: &str =
+        "usage: atoshi settings [status | enable <Class> | disable <Class> | preset <all|work_focus|privacy_strict>]";
+    match args.first().map(String::as_str) {
+        None | Some("status" | "list") => {
+            let s = data::tracking_settings();
+            let (enabled, total) = s.enabled_counts();
+            println!("Tracked classes   {enabled}/{total} enabled");
+            let fmt_set = |items: Vec<&str>| if items.is_empty() { "none".into() } else { items.join(", ") };
+            println!(
+                "Muted Categories  {}",
+                fmt_set(s.disabled_categories.iter().map(|c| c.name()).collect())
+            );
+            println!(
+                "Muted Intents     {}",
+                fmt_set(s.disabled_intents.iter().map(|i| i.name()).collect())
+            );
+            println!(
+                "Muted Activities  {}",
+                fmt_set(s.disabled_activities.iter().map(|a| a.name()).collect())
+            );
+            ExitCode::SUCCESS
+        }
+        Some(cmd @ ("enable" | "disable")) => {
+            let Some(name) = args.get(1).map(String::as_str) else {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            };
+            let enable = cmd == "enable";
+            match data::update_tracking_settings(|s| s.set_by_name(None, name, enable)) {
+                Ok(s) => {
+                    let (en, tot) = s.enabled_counts();
+                    println!("Class `{name}` {} ({en}/{tot} classes tracked).", if enable { "enabled" } else { "disabled" });
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("atoshi settings: {err}");
+                    ExitCode::from(2)
+                }
+            }
+        }
+        Some("preset") => {
+            let Some(preset) = args.get(1).map(String::as_str) else {
+                eprintln!("{USAGE}");
+                return ExitCode::from(2);
+            };
+            match data::update_tracking_settings(|s| s.apply_preset(preset)) {
+                Ok(s) => {
+                    let (en, tot) = s.enabled_counts();
+                    println!("Applied preset `{preset}` ({en}/{tot} classes tracked).");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("atoshi settings: {err}");
+                    ExitCode::from(2)
+                }
+            }
+        }
+        Some("reset") => match data::update_tracking_settings(|s| s.apply_preset("all")) {
+            Ok(_) => {
+                println!("Reset class tracking: all 28 classes enabled.");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("atoshi settings: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        _ => {
+            eprintln!("{USAGE}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `atoshi chat [--long] <question...>`
+pub fn chat_cmd(args: &[String]) -> ExitCode {
+    let mut view_mode = View::Now;
+    let mut words = Vec::new();
+    for arg in args {
+        if arg == "--long" {
+            view_mode = View::LongTerm;
+        } else if arg == "-h" || arg == "--help" {
+            println!("usage: atoshi chat [--long] <question>");
+            return ExitCode::SUCCESS;
+        } else {
+            words.push(arg.as_str());
+        }
+    }
+    let question = words.join(" ");
+    if question.trim().is_empty() {
+        eprintln!("usage: atoshi chat [--long] <question>");
+        return ExitCode::from(2);
+    }
+    match run_chat_query(&question, view_mode) {
+        Ok(res) => {
+            println!(
+                "[{} · {} · {}% conf · {} ms]",
+                res["lens"].as_str().unwrap_or("Twin"),
+                res["diagnosis"].as_str().unwrap_or(""),
+                res["confidence_pct"].as_u64().unwrap_or(0),
+                res["latency_ms"].as_u64().unwrap_or(0)
+            );
+            println!("\n{}\n", res["headline"].as_str().unwrap_or("").replace("**", ""));
+            if let Some(note) = res["slm_note"].as_str() {
+                println!("SLM Takeaway: {note}\n");
+            }
+            if let Some(ev) = res["evidence"].as_array()
+                && !ev.is_empty()
+            {
+                println!("Evidence:");
+                for item in ev.iter().filter_map(Value::as_str) {
+                    println!("  • {item}");
+                }
+            }
+            if let Some(acts) = res["actions"].as_array()
+                && !acts.is_empty()
+            {
+                println!("\nNext Moves:");
+                for (idx, item) in acts.iter().filter_map(Value::as_str).enumerate() {
+                    println!("  {}. {item}", idx + 1);
+                }
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("atoshi chat: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn constant_time_token_check_rejects_empty_and_mismatched_tokens() {
+        assert!(constant_time_eq(b"abcdef1234", b"abcdef1234"));
+        assert!(!constant_time_eq(b"", b""));
+        assert!(!constant_time_eq(b"abcdef1234", b"abcdef1235"));
+        assert!(!constant_time_eq(b"short", b"longer"));
+    }
+
+    #[test]
+    fn dispatch_rejects_malformed_json_and_unknown_routes() {
+        let (code_404, _) = dispatch_api("GET", "/api/unknown", b"");
+        assert_eq!(code_404, 404);
+        let (code_400, _) = dispatch_api("POST", "/api/chat", b"not-json");
+        assert_eq!(code_400, 400);
+        let (code_empty, _) = dispatch_api("POST", "/api/chat", br#"{"question":"   "}"#);
+        assert_eq!(code_empty, 400);
+    }
+}

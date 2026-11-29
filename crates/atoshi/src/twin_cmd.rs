@@ -6,16 +6,16 @@ use std::time::SystemTime;
 
 use atoshi_core::twin::{Node, Twin, View, confidence};
 use atoshi_core::x::{Mirror, XLog};
-use atoshi_core::Store;
+use atoshi_core::{Category, Store};
 
-use crate::{key, paths};
+use crate::{data, key, paths};
 
 pub fn run(args: &[String]) -> ExitCode {
     let view = if args.iter().any(|arg| arg == "--long") { View::LongTerm } else { View::Now };
     if args.iter().any(|arg| arg == "--x") {
         return run_x(view);
     }
-    let records = match key::store_key()
+    let all_records = match key::store_key()
         .and_then(|key| Store::open(paths::data_dir().join("episodes"), &key))
         .and_then(|store| store.read_all())
     {
@@ -25,6 +25,7 @@ pub fn run(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let records = data::tracking_settings().filter_records(&all_records);
     let twin = Twin::build(&records, SystemTime::now(), view);
     print!("{}", render(&twin));
     ExitCode::SUCCESS
@@ -32,14 +33,18 @@ pub fn run(args: &[String]) -> ExitCode {
 
 /// `atoshi twin --x`: the X Mirror.
 fn run_x(view: View) -> ExitCode {
-    let batches = match key::store_key()
-        .and_then(|key| XLog::open(paths::data_dir().join("x"), &key))
-        .and_then(|log| log.read_all())
-    {
-        Ok(batches) => batches,
-        Err(error) => {
-            eprintln!("atoshi twin --x: {error}");
-            return ExitCode::FAILURE;
+    let batches = if !data::tracking_settings().is_category_enabled(Category::Social) {
+        Vec::new()
+    } else {
+        match key::store_key()
+            .and_then(|key| XLog::open(paths::data_dir().join("x"), &key))
+            .and_then(|log| log.read_all())
+        {
+            Ok(batches) => batches,
+            Err(error) => {
+                eprintln!("atoshi twin --x: {error}");
+                return ExitCode::FAILURE;
+            }
         }
     };
     let mirror = Mirror::build(&batches, SystemTime::now(), view);
