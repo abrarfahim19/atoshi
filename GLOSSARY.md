@@ -138,6 +138,10 @@ _Avoid_: Fetch, dump
 The tamper-evident record of every answer each Agent has received, and a plain summary of what each Agent now knows about the user.
 _Avoid_: Access log, audit log, history
 
+**Privacy Lock**:
+SMS two-factor authentication (via Vonage Messages / SMS API) that verifies the user's phone number in Settings (displayed masked with only the last three digits visible) and confirms switching Ask Twin from the local Decision Model to an External Analyst.
+_Avoid_: Password wall, cloud login
+
 **Mask** (later):
 A saved view of the Twin (e.g. Work, Public) that a Grant is limited to.
 _Avoid_: Persona, profile, filter

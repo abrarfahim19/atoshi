@@ -374,6 +374,38 @@ kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--line); 
 .class-meter i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
 .class-row.off .class-meter i { background: var(--line-strong); }
 
+/* ---------- 2FA Privacy Lock & Modal ---------- */
+.tfa-card { transition: border-color .25s, box-shadow .25s; }
+.tfa-card.highlight { border-color: var(--warm); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warm) 22%, transparent), var(--shadow-1); }
+.tfa-enrolled-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--sunken); }
+.tfa-phone-mask { font-family: var(--mono); font-size: 17px; font-weight: 650; letter-spacing: 0.1em; color: var(--fg); }
+.tfa-verify-box { display: none; flex-direction: column; gap: 12px; margin-top: 14px; padding: 14px 16px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--sunken); }
+.tfa-verify-box.show { display: flex; }
+.tfa-inline-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.tfa-inline-row .field { flex: 1; min-width: 220px; }
+.input-otp { font-family: var(--mono); font-size: 18px; font-weight: 650; letter-spacing: 0.28em; text-align: center; max-width: 190px; }
+.tfa-details { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.tfa-details summary { display: flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 600; font-size: 13px; color: var(--fg); list-style: none; user-select: none; }
+.tfa-details summary::-webkit-details-marker { display: none; }
+.tfa-details summary::before { content: "▸"; color: var(--muted); transition: transform .15s; display: inline-block; }
+.tfa-details[open] summary::before { transform: rotate(90deg); }
+.tfa-details-body { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.tfa-gate-note { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.tfa-gate-note strong { color: var(--fg); }
+
+.modal-backdrop { position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center; padding: 20px; background: rgb(10 10 14 / 0.52); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fadeIn .18s var(--ease); }
+.modal-backdrop.open { display: flex; }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+.modal { width: 100%; max-width: 460px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--shadow-2); overflow: hidden; animation: modalIn .22s var(--ease); }
+@keyframes modalIn { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+.modal-head { display: flex; align-items: center; gap: 10px; padding: 18px 18px 14px; border-bottom: 1px solid var(--line); }
+.modal-ico { width: 34px; height: 34px; border-radius: var(--r-md); background: var(--warm-soft); color: var(--warm); display: grid; place-items: center; flex-shrink: 0; }
+.modal-head h3 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+.modal-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.modal-body p { margin: 0; color: var(--muted); line-height: 21px; }
+.modal-phone-pill { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--sunken); }
+.modal-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 14px 18px 18px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--sunken) 50%, var(--panel)); flex-wrap: wrap; }
+
 /* ---------- Toast ---------- */
 .toasts { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; flex-direction: column; gap: 8px; }
 .toast { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-weight: 500; box-shadow: var(--shadow-2); animation: toastIn .25s var(--ease); }
@@ -546,6 +578,7 @@ darkQuery.addEventListener("change", applyMode);
               <div class="field" id="provider-url-group" style="display:none"><label for="provider-url">Base URL <span class="muted">OpenAI-compatible</span></label><input class="input" id="provider-url" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://openrouter.ai/api/v1"></div>
             </div>
             <label class="check"><input type="checkbox" id="provider-risk-check"><span>I understand the local model keeps everything on-device, and I choose to send my aggregated Twin summary and chat messages to this provider.</span></label>
+            <div class="tfa-gate-note" id="provider-tfa-note"></div>
           </div>
         </div>
         <div class="card-foot">
@@ -554,6 +587,77 @@ darkQuery.addEventListener("change", applyMode);
           <span class="feedback" id="provider-feedback"></span>
           <span class="spacer"></span>
           <button type="button" class="btn btn-ghost btn-danger" id="provider-clear" style="display:none">Remove saved key</button>
+        </div>
+      </div>
+
+      <div class="section-head" id="tfa-section" style="margin-top:32px"><div><h2>2FA Privacy Lock (SMS)</h2><p>Verify your phone number with Vonage SMS 2FA. Switching from Local SLM to an external cloud AI model requires an SMS confirmation code.</p></div><span class="spacer"></span><span class="badge" id="tfa-status-badge">Not set</span></div>
+      <div class="card tfa-card" id="tfa-card">
+        <div class="card-body" style="padding-top:16px">
+          <div class="callout warm" id="tfa-redirect-banner" style="display:none;margin-bottom:14px"><span data-icon="alert"></span><span id="tfa-redirect-text">Add and verify your phone number with 2FA first before switching to a cloud AI model.</span></div>
+
+          <div id="tfa-enrolled-view" style="display:none">
+            <div class="tfa-enrolled-bar">
+              <span style="color:var(--ok-c);display:inline-flex"><span data-icon="shield"></span></span>
+              <div>
+                <div class="tfa-phone-mask" id="tfa-phone-masked"></div>
+                <div class="muted" style="font-size:12px">Hidden as dots except the last 3 digits · stored locally (<code>0600</code>)</div>
+              </div>
+              <span class="spacer"></span>
+              <span class="badge badge-ok"><span class="dot"></span>Verified</span>
+              <button type="button" class="btn btn-sm" id="tfa-change-btn">Change number</button>
+              <button type="button" class="btn btn-ghost btn-danger btn-sm" id="tfa-remove-btn">Remove</button>
+            </div>
+            <div class="callout" id="tfa-continue-banner" style="display:none;margin-top:14px;align-items:center">
+              <span data-icon="shield"></span>
+              <span id="tfa-continue-text" style="flex:1">Phone verified! You can now switch to your cloud AI provider.</span>
+              <button type="button" class="btn btn-primary btn-sm" id="tfa-continue-switch">Switch now</button>
+            </div>
+          </div>
+
+          <div id="tfa-enroll-form">
+            <div class="tfa-inline-row">
+              <div class="field">
+                <label for="tfa-phone">Phone number <span class="muted">International format, e.g. +49 170 1234567</span></label>
+                <input class="input" id="tfa-phone" type="tel" autocomplete="tel" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="+49 170 1234567">
+              </div>
+              <button type="button" class="btn btn-primary" id="tfa-enroll-send" style="height:44px">Send 2FA code</button>
+              <button type="button" class="btn btn-ghost" id="tfa-enroll-cancel" style="display:none;height:44px">Cancel</button>
+            </div>
+
+            <div class="tfa-verify-box" id="tfa-enroll-verify-box">
+              <div class="muted" id="tfa-enroll-sent-hint">Enter the 6-digit SMS code sent to your phone.</div>
+              <div class="tfa-inline-row">
+                <div class="field" style="flex:0 0 auto;min-width:190px">
+                  <label for="tfa-enroll-code">6-digit SMS code</label>
+                  <input class="input input-otp" id="tfa-enroll-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="••••••">
+                </div>
+                <button type="button" class="btn btn-primary" id="tfa-enroll-verify" style="height:44px">Verify &amp; save number</button>
+                <button type="button" class="btn btn-ghost" id="tfa-enroll-resend" style="height:44px">Resend SMS</button>
+              </div>
+            </div>
+          </div>
+
+          <details class="tfa-details" id="tfa-vonage-details">
+            <summary>
+              <span>Vonage SMS API credentials</span>
+              <span class="badge" id="tfa-vonage-badge" style="margin-left:auto">Not set</span>
+            </summary>
+            <div class="tfa-details-body">
+              <div class="muted" style="font-size:13px">Uses Vonage Messages API (<code>api.nexmo.com/v1/messages</code>) with automatic SMS API fallback. Stored locally in <code>two_factor.json</code> (<code>0600</code>) or read from <code>VONAGE_API_KEY</code> / <code>VONAGE_API_SECRET</code>.</div>
+              <div class="fields">
+                <div class="field"><label for="tfa-vonage-key">Vonage API key <span class="muted" id="tfa-vonage-key-hint">8-char key</span></label><input class="input" id="tfa-vonage-key" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="e.g. a1b2c3d4"></div>
+                <div class="field"><label for="tfa-vonage-secret">Vonage API secret <span class="muted" id="tfa-vonage-secret-hint">16-char secret</span></label><input class="input" id="tfa-vonage-secret" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste Vonage API secret"></div>
+                <div class="field"><label for="tfa-vonage-from">Sender ID <span class="muted">Optional</span></label><input class="input" id="tfa-vonage-from" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Atoshi"></div>
+              </div>
+              <div class="row">
+                <button type="button" class="btn btn-secondary" id="tfa-vonage-save">Save Vonage credentials</button>
+                <span class="feedback" id="tfa-vonage-feedback"></span>
+              </div>
+            </div>
+          </details>
+        </div>
+        <div class="card-foot">
+          <span class="feedback" id="tfa-feedback"></span>
         </div>
       </div>
 
@@ -577,6 +681,41 @@ darkQuery.addEventListener("change", applyMode);
       </div>
       <p class="muted" style="font-size:12px;margin:12px 2px 0" id="settings-summary-title"></p>
     </section>
+  </div>
+</div>
+<div class="modal-backdrop" id="tfa-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tfa-modal-title">
+  <div class="modal">
+    <div class="modal-head">
+      <div class="modal-ico"><span data-icon="shield"></span></div>
+      <div>
+        <h3 id="tfa-modal-title">Confirm switch to cloud AI</h3>
+      </div>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-ghost btn-sm" id="tfa-modal-close" aria-label="Close">✕</button>
+    </div>
+    <div class="modal-body">
+      <p id="tfa-modal-desc">Switching from the private Local SLM to an external cloud model sends your aggregated Twin summary over HTTPS. Confirm this change with a 6-digit SMS code.</p>
+      <div class="modal-phone-pill">
+        <div>
+          <div class="muted" style="font-size:12px">SMS destination</div>
+          <div class="tfa-phone-mask" id="tfa-modal-phone"></div>
+        </div>
+        <span class="badge badge-ok"><span class="dot"></span>2FA ready</span>
+      </div>
+      <div id="tfa-modal-verify-step" style="display:none">
+        <div class="field">
+          <label for="tfa-modal-code">Enter 6-digit SMS code <span class="muted">Expires in 5 min</span></label>
+          <input class="input input-otp" id="tfa-modal-code" type="text" inputmode="numeric" maxlength="6" autocomplete="one-time-code" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="••••••" style="max-width:100%">
+        </div>
+      </div>
+      <div class="feedback" id="tfa-modal-feedback"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-ghost" id="tfa-modal-cancel">Cancel</button>
+      <button type="button" class="btn btn-secondary" id="tfa-modal-resend" style="display:none">Resend SMS</button>
+      <button type="button" class="btn btn-primary" id="tfa-modal-send">Send SMS code</button>
+      <button type="button" class="btn btn-primary" id="tfa-modal-confirm" style="display:none">Verify &amp; switch</button>
+    </div>
   </div>
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
@@ -1050,6 +1189,7 @@ function renderSettings() {
     list.appendChild(row);
   }
   renderProviderSettings();
+  renderTwoFactorSettings();
 }
 for (const b of document.querySelectorAll("#class-tabs button")) b.addEventListener("click", () => { current.group = b.dataset.group; renderSettings(); });
 
@@ -1097,10 +1237,305 @@ function renderProviderSettings() {
   $("provider-test").disabled = !live;
   $("provider-clear").style.display = p.has_key ? "" : "none";
   $("provider-clear").disabled = !live;
+  const tf = data.two_factor || {};
+  const gateNote = $("provider-tfa-note");
+  if (gateNote) {
+    gateNote.innerHTML = "";
+    if (tf.enrolled) {
+      gateNote.append(document.createTextNode("SMS 2FA active ("), h("strong", "mono", tf.phone_masked || ""), document.createTextNode(") — switching to a cloud model asks for an SMS confirmation code."));
+    } else {
+      gateNote.append(document.createTextNode("SMS 2FA required — you'll be asked to add and verify your phone number below before switching to a cloud model."));
+    }
+  }
 }
 $("provider-risk-check").addEventListener("change", (e) => { e.target.dataset.touched = "1"; });
 
 function setFeedback(text, kind = "") { const fb = $("provider-feedback"); fb.className = `feedback ${kind}`; fb.textContent = text; }
+function setTfaFeedback(text, kind = "") { const fb = $("tfa-feedback"); fb.className = `feedback ${kind}`; fb.textContent = text; }
+function setVonageFeedback(text, kind = "") { const fb = $("tfa-vonage-feedback"); fb.className = `feedback ${kind}`; fb.textContent = text; }
+function setModalFeedback(text, kind = "") { const fb = $("tfa-modal-feedback"); fb.className = `feedback ${kind}`; fb.textContent = text; }
+
+let tfaUi = {
+  changingNumber: false,
+  enrollChallengeId: null,
+  switchChallengeId: null,
+  pendingCloudProvider: null,
+  modalPayload: null,
+};
+
+function renderTwoFactorSettings() {
+  const tf = data.two_factor || {};
+  const live = hasApi();
+  const enrolled = Boolean(tf.enrolled);
+  const badge = $("tfa-status-badge");
+  badge.className = `badge ${enrolled ? "badge-ok" : "badge-warm"}`;
+  badge.innerHTML = "";
+  badge.append(h("span", "dot"), document.createTextNode(enrolled ? `Protected · ${tf.phone_masked}` : "Phone not set"));
+
+  const showForm = !enrolled || tfaUi.changingNumber;
+  $("tfa-enrolled-view").style.display = enrolled && !tfaUi.changingNumber ? "" : "none";
+  $("tfa-enroll-form").style.display = showForm ? "" : "none";
+  $("tfa-enroll-cancel").style.display = enrolled && tfaUi.changingNumber ? "" : "none";
+  $("tfa-phone-masked").textContent = tf.phone_masked || "";
+  $("tfa-enroll-verify-box").classList.toggle("show", Boolean(tfaUi.enrollChallengeId) && showForm);
+
+  const continueBanner = $("tfa-continue-banner");
+  if (enrolled && !tfaUi.changingNumber && tfaUi.pendingCloudProvider) {
+    $("tfa-continue-text").textContent = `Phone verified (${tf.phone_masked})! Ready to switch to ${tfaUi.pendingCloudProvider.name}.`;
+    continueBanner.style.display = "flex";
+  } else {
+    continueBanner.style.display = "none";
+  }
+  if (enrolled) $("tfa-redirect-banner").style.display = "none";
+
+  const vBadge = $("tfa-vonage-badge");
+  vBadge.className = `badge ${tf.has_vonage_creds ? "badge-ok" : "badge-warm"}`;
+  vBadge.textContent = tf.has_vonage_creds ? (tf.from_env ? "From env" : "Configured") : "Setup required";
+  const details = $("tfa-vonage-details");
+  if (!details.dataset.userToggled) details.open = !tf.has_vonage_creds;
+  $("tfa-vonage-key-hint").textContent = tf.api_key_hint ? `saved ${tf.api_key_hint}` : "8-char key";
+  $("tfa-vonage-secret-hint").textContent = tf.api_secret_hint ? `saved ${tf.api_secret_hint}` : "16-char secret";
+  const fromInput = $("tfa-vonage-from");
+  if (document.activeElement !== fromInput) fromInput.value = tf.vonage_from || "Atoshi";
+
+  for (const el of [
+    $("tfa-phone"), $("tfa-enroll-send"), $("tfa-enroll-code"), $("tfa-enroll-verify"), $("tfa-enroll-resend"),
+    $("tfa-change-btn"), $("tfa-remove-btn"), $("tfa-vonage-key"), $("tfa-vonage-secret"), $("tfa-vonage-from"), $("tfa-vonage-save"),
+  ]) {
+    if (el) el.disabled = !live;
+  }
+}
+$("tfa-vonage-details").addEventListener("toggle", (e) => { e.target.dataset.userToggled = "1"; });
+
+function forwardToPhoneSetup(providerName) {
+  tfaUi.pendingCloudProvider = { id: selectedProviderId, name: providerName };
+  tfaUi.changingNumber = false;
+  if (current.page !== "settings") setPage("settings");
+  $("tfa-redirect-text").textContent = `Add and verify your phone number with 2FA first to switch from Local SLM to ${providerName}.`;
+  $("tfa-redirect-banner").style.display = "flex";
+  renderTwoFactorSettings();
+  const card = $("tfa-card");
+  $("tfa-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  card.classList.remove("highlight");
+  void card.offsetWidth;
+  card.classList.add("highlight");
+  setTimeout(() => card.classList.remove("highlight"), 2600);
+  const tf = data.two_factor || {};
+  setTimeout(() => {
+    if (!tf.has_vonage_creds && !$("tfa-vonage-key").value.trim()) {
+      $("tfa-vonage-details").open = true;
+      $("tfa-vonage-key").focus();
+    } else {
+      $("tfa-phone").focus();
+    }
+  }, 260);
+  toast(`Add your 2FA phone number first to unlock ${providerName}`, "err");
+}
+
+function openSwitchModal(payload, chosen) {
+  const tf = data.two_factor || {};
+  tfaUi.modalPayload = payload;
+  tfaUi.switchChallengeId = null;
+  const modelName = payload.model || chosen.default_model || "default";
+  $("tfa-modal-title").textContent = `Confirm switch to ${chosen.name}`;
+  $("tfa-modal-desc").textContent = `You are switching Ask Twin from Local SLM (on-device) to ${chosen.name} (${modelName}) using your API key. Click Send SMS code to receive a 6-digit verification code on your saved number.`;
+  $("tfa-modal-phone").textContent = tf.phone_masked || "";
+  $("tfa-modal-code").value = "";
+  $("tfa-modal-verify-step").style.display = "none";
+  $("tfa-modal-send").style.display = "";
+  $("tfa-modal-send").disabled = false;
+  $("tfa-modal-send").textContent = "Send SMS code";
+  $("tfa-modal-confirm").style.display = "none";
+  $("tfa-modal-resend").style.display = "none";
+  setModalFeedback("");
+  $("tfa-modal-backdrop").classList.add("open");
+  setTimeout(() => $("tfa-modal-send").focus(), 40);
+}
+
+function closeSwitchModal() {
+  $("tfa-modal-backdrop").classList.remove("open");
+  tfaUi.modalPayload = null;
+  tfaUi.switchChallengeId = null;
+  setModalFeedback("");
+}
+
+async function sendSwitchSms() {
+  if (!tfaUi.modalPayload) return;
+  const sendBtn = $("tfa-modal-send"), resendBtn = $("tfa-modal-resend");
+  sendBtn.disabled = true;
+  resendBtn.disabled = true;
+  setModalFeedback("Sending SMS via Vonage…");
+  try {
+    const chosen = (data.provider?.catalog || []).find((c) => c.id === tfaUi.modalPayload.provider) || { name: tfaUi.modalPayload.provider };
+    const res = await apiPost("/api/2fa/switch/start", { provider_name: chosen.name });
+    tfaUi.switchChallengeId = res.challenge_id;
+    if (res.phone_masked) $("tfa-modal-phone").textContent = res.phone_masked;
+    $("tfa-modal-verify-step").style.display = "";
+    $("tfa-modal-send").style.display = "none";
+    $("tfa-modal-confirm").style.display = "";
+    $("tfa-modal-resend").style.display = "";
+    setModalFeedback(`SMS sent to ${res.phone_masked}. Enter the 6-digit code below.`, "ok");
+    setTimeout(() => $("tfa-modal-code").focus(), 40);
+  } catch (err) {
+    if (err.code === "PHONE_REQUIRED") {
+      const chosen = (data.provider?.catalog || []).find((c) => c.id === tfaUi.modalPayload.provider) || { name: "cloud AI" };
+      closeSwitchModal();
+      forwardToPhoneSetup(chosen.name);
+      return;
+    }
+    setModalFeedback(err.message, "err");
+  } finally {
+    sendBtn.disabled = false;
+    resendBtn.disabled = false;
+  }
+}
+
+async function verifyAndSwitchCloud() {
+  if (!tfaUi.modalPayload || !tfaUi.switchChallengeId) {
+    setModalFeedback("Click Send SMS code first.", "err");
+    return;
+  }
+  const code = $("tfa-modal-code").value.trim();
+  if (!code) {
+    setModalFeedback("Enter the 6-digit SMS code.", "err");
+    $("tfa-modal-code").focus();
+    return;
+  }
+  const confirmBtn = $("tfa-modal-confirm");
+  confirmBtn.disabled = true;
+  setModalFeedback("Verifying code…");
+  try {
+    const verified = await apiPost("/api/2fa/switch/verify", {
+      challenge_id: tfaUi.switchChallengeId,
+      code,
+    });
+    setModalFeedback("Switching engine…");
+    const fresh = await apiPost("/api/provider", {
+      ...tfaUi.modalPayload,
+      verification_token: verified.verification_token,
+    });
+    $("provider-key").value = "";
+    selectedProviderId = fresh.provider?.provider || "local";
+    tfaUi.pendingCloudProvider = null;
+    closeSwitchModal();
+    applyFresh(fresh);
+    const msg = `2FA confirmed · Now using ${fresh.provider.display_name} (${fresh.provider.effective_model})`;
+    setFeedback(msg, "ok");
+    toast(msg);
+  } catch (err) {
+    setModalFeedback(err.message, "err");
+  } finally {
+    confirmBtn.disabled = false;
+  }
+}
+
+async function saveVonageCreds() {
+  const btn = $("tfa-vonage-save");
+  btn.disabled = true;
+  setVonageFeedback("Saving…");
+  try {
+    const fresh = await apiPost("/api/2fa/credentials", {
+      api_key: $("tfa-vonage-key").value.trim(),
+      api_secret: $("tfa-vonage-secret").value.trim(),
+      vonage_from: $("tfa-vonage-from").value.trim(),
+    });
+    $("tfa-vonage-key").value = "";
+    $("tfa-vonage-secret").value = "";
+    applyFresh(fresh);
+    setVonageFeedback("Vonage credentials saved locally (0600).", "ok");
+    toast("Vonage credentials saved");
+  } catch (err) {
+    setVonageFeedback(err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function sendEnrollSms() {
+  const phone = $("tfa-phone").value.trim();
+  if (!phone) {
+    setTfaFeedback("Enter your phone number with country code first (e.g. +49 170 1234567).", "err");
+    $("tfa-phone").focus();
+    return;
+  }
+  const btn = $("tfa-enroll-send"), resendBtn = $("tfa-enroll-resend");
+  btn.disabled = true;
+  resendBtn.disabled = true;
+  setTfaFeedback("Sending 2FA SMS via Vonage…");
+  try {
+    const res = await apiPost("/api/2fa/enroll/start", {
+      phone,
+      api_key: $("tfa-vonage-key").value.trim(),
+      api_secret: $("tfa-vonage-secret").value.trim(),
+      vonage_from: $("tfa-vonage-from").value.trim(),
+    });
+    tfaUi.enrollChallengeId = res.challenge_id;
+    $("tfa-enroll-sent-hint").textContent = `Enter the 6-digit SMS code sent to ${res.phone_masked}.`;
+    $("tfa-enroll-verify-box").classList.add("show");
+    $("tfa-enroll-code").value = "";
+    setTfaFeedback(`SMS code sent to ${res.phone_masked}.`, "ok");
+    setTimeout(() => $("tfa-enroll-code").focus(), 40);
+  } catch (err) {
+    setTfaFeedback(err.message, "err");
+    if (String(err.message || "").toLowerCase().includes("vonage api key")) {
+      $("tfa-vonage-details").open = true;
+    }
+  } finally {
+    btn.disabled = false;
+    resendBtn.disabled = false;
+  }
+}
+
+async function verifyEnrollSms() {
+  const code = $("tfa-enroll-code").value.trim();
+  if (!tfaUi.enrollChallengeId) {
+    setTfaFeedback("Click Send 2FA code first.", "err");
+    return;
+  }
+  if (!code) {
+    setTfaFeedback("Enter the 6-digit SMS code.", "err");
+    $("tfa-enroll-code").focus();
+    return;
+  }
+  const btn = $("tfa-enroll-verify");
+  btn.disabled = true;
+  setTfaFeedback("Verifying code…");
+  try {
+    const fresh = await apiPost("/api/2fa/enroll/verify", {
+      challenge_id: tfaUi.enrollChallengeId,
+      code,
+    });
+    tfaUi.enrollChallengeId = null;
+    tfaUi.changingNumber = false;
+    $("tfa-phone").value = "";
+    $("tfa-enroll-code").value = "";
+    $("tfa-vonage-key").value = "";
+    $("tfa-vonage-secret").value = "";
+    applyFresh(fresh);
+    const masked = fresh.two_factor?.phone_masked || "";
+    setTfaFeedback(`Phone number verified and saved (${masked}).`, "ok");
+    toast(`2FA phone saved (${masked})`);
+  } catch (err) {
+    setTfaFeedback(err.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function removeTwoFactorPhone() {
+  setTfaFeedback("Removing saved number…");
+  try {
+    const fresh = await apiPost("/api/2fa/remove", {});
+    tfaUi.enrollChallengeId = null;
+    tfaUi.changingNumber = false;
+    applyFresh(fresh);
+    setTfaFeedback("Phone number removed.", "ok");
+    toast("2FA phone number removed");
+  } catch (err) {
+    setTfaFeedback(err.message, "err");
+  }
+}
+
 function providerPayload() {
   return {
     provider: selectedProviderId || "local",
@@ -1112,15 +1547,56 @@ function providerPayload() {
 function applyFresh(fresh) { data = fresh; window.ATOSHI = fresh; render(current.view, { keepTree: true }); }
 
 async function saveProviderConfig() {
+  const p = data.provider || {};
+  const catalog = p.catalog || [];
+  const payload = { ...providerPayload(), risk_accepted: $("provider-risk-check").checked };
+  const chosen = catalog.find((c) => c.id === payload.provider) || { id: "local", name: "Local SLM", is_cloud: false };
+
+  if (chosen.is_cloud) {
+    // 1. Enforce 2FA first: if no phone number is set yet, forward to 2FA settings.
+    const tf = data.two_factor || {};
+    if (!tf.enrolled) {
+      setFeedback(`Add and verify your 2FA phone number below before switching to ${chosen.name}.`, "err");
+      forwardToPhoneSetup(chosen.name);
+      return;
+    }
+    // 2. Validate required provider fields before opening the SMS confirmation modal.
+    if (!payload.risk_accepted) {
+      setFeedback("Accept the privacy disclosure checkbox before switching to a cloud provider.", "err");
+      return;
+    }
+    if (!payload.api_key && !p.has_key) {
+      setFeedback(`Enter your ${chosen.name} API key first.`, "err");
+      $("provider-key").focus();
+      return;
+    }
+    if (chosen.id === "custom" && !payload.base_url && !p.base_url) {
+      setFeedback("Enter a Base URL for your Custom OpenAI-compatible API.", "err");
+      $("provider-url").focus();
+      return;
+    }
+    // 3. Phone is enrolled -> open confirmation pop-up modal to send & verify SMS.
+    setFeedback("");
+    openSwitchModal(payload, chosen);
+    return;
+  }
+
   setFeedback("Saving…");
   try {
-    const fresh = await apiPost("/api/provider", { ...providerPayload(), risk_accepted: $("provider-risk-check").checked });
+    const fresh = await apiPost("/api/provider", payload);
     $("provider-key").value = "";
     selectedProviderId = fresh.provider?.provider || "local";
     applyFresh(fresh);
-    const msg = fresh.provider?.is_cloud ? `Now using ${fresh.provider.display_name} (${fresh.provider.effective_model})` : "Now using the local model — fully private";
+    const msg = "Now using the local model — fully private";
     setFeedback(msg, "ok"); toast(msg);
-  } catch (err) { setFeedback(err.message, "err"); }
+  } catch (err) {
+    if (err.code === "PHONE_REQUIRED") {
+      forwardToPhoneSetup(chosen.name);
+    } else if (err.code === "TWO_FACTOR_REQUIRED") {
+      openSwitchModal(payload, chosen);
+    }
+    setFeedback(err.message, "err");
+  }
 }
 async function testProviderConnection() {
   const btn = $("provider-test");
@@ -1146,6 +1622,44 @@ $("provider-save").addEventListener("click", saveProviderConfig);
 $("provider-test").addEventListener("click", testProviderConnection);
 $("provider-clear").addEventListener("click", clearProviderKey);
 
+$("tfa-vonage-save").addEventListener("click", saveVonageCreds);
+$("tfa-enroll-send").addEventListener("click", sendEnrollSms);
+$("tfa-enroll-resend").addEventListener("click", sendEnrollSms);
+$("tfa-enroll-verify").addEventListener("click", verifyEnrollSms);
+$("tfa-enroll-code").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); verifyEnrollSms(); } });
+$("tfa-change-btn").addEventListener("click", () => {
+  tfaUi.changingNumber = true;
+  tfaUi.enrollChallengeId = null;
+  setTfaFeedback("");
+  renderTwoFactorSettings();
+  setTimeout(() => $("tfa-phone").focus(), 40);
+});
+$("tfa-enroll-cancel").addEventListener("click", () => {
+  tfaUi.changingNumber = false;
+  tfaUi.enrollChallengeId = null;
+  setTfaFeedback("");
+  renderTwoFactorSettings();
+});
+$("tfa-remove-btn").addEventListener("click", removeTwoFactorPhone);
+$("tfa-continue-switch").addEventListener("click", () => {
+  const pending = tfaUi.pendingCloudProvider;
+  if (pending) {
+    selectedProviderId = pending.id;
+    renderProviderSettings();
+    $("page-settings").scrollIntoView({ behavior: "smooth", block: "start" });
+    saveProviderConfig();
+  }
+});
+
+$("tfa-modal-close").addEventListener("click", closeSwitchModal);
+$("tfa-modal-cancel").addEventListener("click", closeSwitchModal);
+$("tfa-modal-backdrop").addEventListener("click", (e) => { if (e.target === $("tfa-modal-backdrop")) closeSwitchModal(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && $("tfa-modal-backdrop").classList.contains("open")) closeSwitchModal(); });
+$("tfa-modal-send").addEventListener("click", sendSwitchSms);
+$("tfa-modal-resend").addEventListener("click", sendSwitchSms);
+$("tfa-modal-confirm").addEventListener("click", verifyAndSwitchCloud);
+$("tfa-modal-code").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); verifyAndSwitchCloud(); } });
+
 async function apiPost(path, payload) {
   if (!hasApi()) throw new Error("Open Twin from the running Atoshi menu-bar app to connect to the local daemon.");
   const resp = await fetch(`${data.api.url}${path}`, {
@@ -1154,7 +1668,13 @@ async function apiPost(path, payload) {
     body: JSON.stringify(payload),
   });
   const body = await resp.json().catch(() => ({}));
-  if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
+  if (!resp.ok) {
+    const err = new Error(body.error || `HTTP ${resp.status}`);
+    err.status = resp.status;
+    err.code = body.code || null;
+    err.body = body;
+    throw err;
+  }
   return body;
 }
 async function updateSetting(payload) {

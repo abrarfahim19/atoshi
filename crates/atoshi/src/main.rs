@@ -28,6 +28,7 @@ mod show;
 mod snapshot;
 mod stop;
 mod twin_cmd;
+mod two_factor;
 mod ui_api;
 mod view;
 
@@ -39,7 +40,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atoshi_core::x::{XBatch, XLog, XPost};
 use atoshi_core::{Category, Episode, EpisodeBuilder, Intent, Record, Rules, Signal, SignalKind, Source, Store};
 
-const USAGE: &str = "usage: atoshi [pause | resume | status | ui [--port 8787] | settings [status|enable <Class>|disable <Class>|preset <name>] | provider [status|local|set <gemini|claude|openai|custom> --key <k> --accept-risk|test|clear] | chat [--long] <question> | ask <question> [opt1 opt2...] | relabel | ingest [json] | theme [list|default|cyberpunk|nord|terminal|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
+const USAGE: &str = "usage: atoshi [pause | resume | status | ui [--port 8787] | settings [status|enable <Class>|disable <Class>|preset <name>] | provider [status|local|set <gemini|claude|openai|custom> --key <k> --accept-risk|test|clear] | 2fa [status|vonage --key <k> --secret <s> [--from <id>]|remove] | chat [--long] <question> | ask <question> [opt1 opt2...] | relabel | ingest [json] | theme [list|default|cyberpunk|nord|terminal|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
 
 /// How often presence is sampled and held Episodes are released (≤ 0.1 wakeups/s).
 const TICK: Duration = Duration::from_secs(10);
@@ -76,6 +77,7 @@ fn main() -> ExitCode {
         Some("install-native-host") => install::native_host(args.get(1).map(String::as_str)),
         Some("settings") => ui_api::settings_cmd(&args[1..]),
         Some("provider") => cloud_chat::provider_cmd(&args[1..]),
+        Some("2fa") => two_factor::two_factor_cmd(&args[1..]),
         Some("chat" | "ask-twin") => ui_api::chat_cmd(&args[1..]),
         Some("ui") => ui_api::ui_cmd(&args[1..]),
         Some("ask") => oracle::ask_cmd(&args[1..]),

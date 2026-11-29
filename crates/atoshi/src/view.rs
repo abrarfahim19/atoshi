@@ -12,7 +12,7 @@ use atoshi_core::x::{Mirror, XLog};
 use atoshi_core::{Category, ContentType, Record, TrackingSettings};
 use serde_json::{Value, json};
 
-use crate::{backends, cloud_chat, data, key, paths, show, ui_api};
+use crate::{backends, cloud_chat, data, key, paths, show, two_factor, ui_api};
 
 const PAGE: &str = include_str!("../../../ui/index.html");
 const DEFAULT_THEME: &str = include_str!("../../../ui/themes/default.css");
@@ -150,9 +150,11 @@ fn build_data_json(
     let digest_long = TwinDigest::build(&records, batches, now, View::LongTerm, &show::local_hour);
     let (_, backend_label) = backends::active_backend(None);
     let provider_cfg = cloud_chat::load_config();
+    let two_factor_cfg = two_factor::load_config();
     json!({
         "backend": backend_label,
         "provider": provider_cfg.safe_ui_json(&backend_label),
+        "two_factor": two_factor_cfg.safe_ui_json(),
         "api": ui_api::endpoint_json(),
         "settings": settings.dashboard_json(all_records),
         "digest": {
