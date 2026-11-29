@@ -6,786 +6,1160 @@
 <title>Atoshi</title>
 <style>
 /*ATOSHI_THEME*/
+
+/* ---------- Derived tokens (built from the theme contract) ---------- */
+:root {
+  --ok-c: var(--ok, #15803d);
+  --danger-c: var(--danger, #c2410c);
+  --sunken: color-mix(in srgb, var(--fg) 3.5%, var(--panel));
+  --hover: color-mix(in srgb, var(--fg) 5.5%, transparent);
+  --press: color-mix(in srgb, var(--fg) 9%, transparent);
+  --line-strong: color-mix(in srgb, var(--fg) 16%, var(--line));
+  --warm-soft: color-mix(in srgb, var(--warm) 11%, var(--panel));
+  --warm-line: color-mix(in srgb, var(--warm) 40%, var(--line));
+  --ok-soft: color-mix(in srgb, var(--ok-c) 11%, var(--panel));
+  --on-accent: var(--panel);
+  --focus: color-mix(in srgb, var(--warm) 70%, transparent);
+  --r-xs: 5px; --r-sm: 7px; --r-md: 10px; --r-lg: 14px; --r-full: 999px;
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px; --s-8: 32px;
+  --shadow-1: 0 1px 2px color-mix(in srgb, #000 6%, transparent);
+  --shadow-2: 0 1px 2px color-mix(in srgb, #000 5%, transparent), 0 8px 24px -8px color-mix(in srgb, #000 14%, transparent);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --sidebar: 224px;
+}
+
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
-main { max-width: 1180px; margin: 0 auto; padding: 26px 32px 52px; }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-bottom: 22px; }
-h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
-h2 { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; }
-.sub { color: var(--muted); }
-.badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); background: var(--panel); padding: 3px 10px; border-radius: 999px; font-variant-numeric: tabular-nums; }
-.spacer { flex: 1; min-width: 8px; }
-.toggle, .nav-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--panel); gap: 2px; }
-.toggle button, .nav-tabs button { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 500; padding: 5px 13px; border-radius: 999px; cursor: pointer; transition: background 0.15s ease, color 0.15s ease; display: inline-flex; align-items: center; gap: 6px; }
-.toggle button:hover, .nav-tabs button:hover { color: var(--fg); }
-.toggle button.on, .nav-tabs button.on { background: var(--fg); color: var(--bg); }
-.tab-pill { font-size: 10.5px; opacity: 0.8; font-variant-numeric: tabular-nums; }
-.tab-pane { display: none; }
-.tab-pane.active { display: block; }
-.grid { display: grid; grid-template-columns: 1fr 308px; gap: 20px; align-items: start; }
-@media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
-.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
-#tree, #mirror { overflow-x: auto; }
-.legend { color: var(--muted); font-size: 12px; display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
-.heat { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--cool), var(--warm)); display: inline-block; vertical-align: middle; }
-svg { display: block; max-width: 100%; height: auto; overflow: visible; }
-svg text { fill: var(--fg); font: 12px var(--font); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
-svg text.weight { fill: var(--muted); font-size: 11px; }
-.bar { display: grid; grid-template-columns: 110px 1fr 40px; gap: 8px; align-items: center; margin: 6px 0; }
-.bar .track { display: block; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
-.bar .fill { display: block; height: 100%; background: var(--fg); border-radius: 3px; }
-.bar .n { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
-.stat { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.stat:last-child { border-bottom: 0; }
-.stat span:last-child { font-variant-numeric: tabular-nums; text-align: right; }
-section { margin-top: 20px; }
-.ledger { list-style: none; margin: 0; padding: 0; }
-.ledger li { display: grid; grid-template-columns: 70px 140px 1fr 90px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
-.ledger li:last-child { border-bottom: 0; }
-.denied { color: var(--muted); }
-.empty { color: var(--muted); padding: 20px 0; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
-.chips button { border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 11px; border-radius: 999px; cursor: pointer; transition: border-color 0.15s ease, color 0.15s ease; }
-.chips button:hover { color: var(--fg); border-color: var(--muted); }
-.chips button.on { color: var(--fg); border-color: var(--fg); }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.5 var(--font); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-xs); }
+code { font-family: var(--mono); font-size: 0.92em; background: var(--sunken); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; }
+strong { font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+svg { display: block; overflow: visible; }
 
-/* Ask Twin (SLM / BYOK Chat + Animated Visuals) */
-.chat-shell { display: flex; flex-direction: column; min-height: 560px; }
-.chat-header-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
-.chat-header-bar h2 { margin: 0; }
-.badge-cloud { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 55%, var(--line)); background: color-mix(in srgb, var(--warm) 10%, var(--panel)); }
-.badge-local { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.prompt-starters { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.prompt-starters button, .followup-chips button { border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 999px; cursor: pointer; transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease; }
-.prompt-starters button:hover, .followup-chips button:hover { border-color: var(--accent); transform: translateY(-1px); }
-.chat-log { flex: 1; display: flex; flex-direction: column; gap: 14px; max-height: 580px; overflow-y: auto; padding: 4px 2px 12px; scroll-behavior: smooth; }
-.chat-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 22px; color: var(--muted); line-height: 1.6; }
-.chat-empty strong { color: var(--fg); }
-@keyframes msgSlideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-@keyframes pulseDot { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.1); } }
-.msg-user { align-self: flex-end; max-width: 78%; background: var(--fg); color: var(--bg); padding: 9px 14px; border-radius: 14px 14px 3px 14px; font-weight: 500; word-break: break-word; animation: msgSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.msg-bot { align-self: stretch; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 15px 17px; display: flex; flex-direction: column; gap: 11px; animation: msgSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
-.msg-bot.chat-style { align-self: flex-start; max-width: 88%; border-radius: 14px 14px 14px 3px; padding: 12px 15px; gap: 9px; }
-.msg-thinking { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+/* ---------- App shell ---------- */
+.app { display: grid; grid-template-columns: var(--sidebar) 1fr; min-height: 100vh; }
+.sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: var(--s-1); padding: 18px 12px 14px; border-right: 1px solid var(--line); background: var(--panel); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 18px; }
+.brand-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--fg); color: var(--panel); display: grid; place-items: center; flex-shrink: 0; }
+.brand-name { font-size: 15px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.1; }
+.brand-sub { font-size: 11px; color: var(--muted); line-height: 1.2; }
+.nav-label { font-size: 11px; font-weight: 600; color: var(--muted); padding: 12px 10px 4px; }
+.nav { display: flex; flex-direction: column; gap: 1px; }
+.nav button { display: flex; align-items: center; gap: 10px; width: 100%; white-space: nowrap; border: 0; background: none; color: var(--muted); padding: 7px 10px; border-radius: var(--r-sm); font-weight: 500; text-align: left; transition: background .12s, color .12s; }
+.nav button svg { width: 16px; height: 16px; flex-shrink: 0; }
+.nav button:hover { background: var(--hover); color: var(--fg); }
+.nav button.on { background: var(--press); color: var(--fg); }
+.nav .count { margin-left: auto; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sidebar-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
+.engine-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 11px; background: var(--sunken); display: flex; flex-direction: column; gap: 3px; }
+.engine-row { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12.5px; }
+.engine-meta { font-size: 11px; color: var(--muted); line-height: 1.35; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok-c); flex-shrink: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok-c) 18%, transparent); }
+.dot.warm { background: var(--warm); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warm) 18%, transparent); }
+.dot.idle { background: var(--muted); box-shadow: none; }
+.engine-card button { margin-top: 4px; align-self: flex-start; border: 0; background: none; padding: 0; color: var(--muted); font-size: 11.5px; text-decoration: underline; text-underline-offset: 2px; }
+.engine-card button:hover { color: var(--fg); }
+
+.content { min-width: 0; display: flex; flex-direction: column; }
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--s-4); padding: 16px 32px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid transparent; transition: border-color .2s; }
+.topbar.scrolled { border-bottom-color: var(--line); }
+.topbar h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.015em; line-height: 1.25; }
+.topbar p { margin: 1px 0 0; color: var(--muted); font-size: 12.5px; }
+.spacer { flex: 1; }
+.page { display: none; padding: 4px 32px 48px; }
+.page.active { display: block; }
+.page.enter { animation: pageIn .28s var(--ease); }
+@keyframes pageIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Primitives ---------- */
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+.card-head { display: flex; align-items: center; gap: var(--s-3); padding: 14px 18px 0; min-height: 44px; flex-wrap: wrap; }
+.card-head h2 { margin: 0; font-size: 13.5px; font-weight: 600; letter-spacing: -0.005em; }
+.card-head .hint { color: var(--muted); font-size: 12px; }
+.card-body { padding: 12px 18px 18px; }
+.stack { display: flex; flex-direction: column; gap: var(--s-4); }
+.row { display: flex; align-items: center; gap: var(--s-2); }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-4); }
+.grid-2-1 { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s-4); align-items: start; }
+
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: var(--r-sm); background: var(--sunken); border: 1px solid var(--line); }
+.seg button { border: 0; background: none; color: var(--muted); padding: 4px 11px; border-radius: 5px; font-weight: 500; font-size: 12.5px; white-space: nowrap; transition: color .12s, background .12s, box-shadow .12s; }
+.seg button:hover { color: var(--fg); }
+.seg button.on { background: var(--panel); color: var(--fg); box-shadow: var(--shadow-1), 0 0 0 1px var(--line); }
+.seg button .c { margin-left: 5px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 3px 10px; border-radius: var(--r-full); font-size: 12px; font-weight: 500; transition: border-color .12s, color .12s, background .12s; }
+.chip:hover { color: var(--fg); border-color: var(--line-strong); }
+.chip.on { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-weight: 550; font-size: 12.5px; white-space: nowrap; transition: background .12s, border-color .12s, opacity .12s; }
+.btn svg { width: 14px; height: 14px; }
+.btn:hover:not(:disabled) { background: var(--hover); border-color: var(--line-strong); }
+.btn:disabled { opacity: .45; }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 86%, var(--panel)); border-color: transparent; }
+.btn-ghost { border-color: transparent; background: none; color: var(--muted); }
+.btn-ghost:hover:not(:disabled) { color: var(--fg); background: var(--hover); border-color: transparent; }
+.btn-danger { color: var(--danger-c); }
+.btn-sm { height: 26px; padding: 0 9px; font-size: 12px; }
+.btn-icon { width: 32px; padding: 0; }
+
+.badge { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border-radius: var(--r-full); border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 11.5px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.badge-ok { color: var(--ok-c); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok-c) 30%, var(--line)); }
+.badge-warm { color: var(--warm); background: var(--warm-soft); border-color: var(--warm-line); }
+.badge .dot { width: 6px; height: 6px; box-shadow: none; }
+
+.callout { display: flex; gap: 10px; padding: 11px 13px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--sunken); color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.callout svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; }
+.callout strong { color: var(--fg); }
+.callout.warm { border-color: var(--warm-line); background: var(--warm-soft); color: var(--fg); }
+.callout.warm svg { color: var(--warm); }
+
+.empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 40px 24px; color: var(--muted); }
+.empty-state .ico { width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--sunken); display: grid; place-items: center; margin-bottom: 6px; color: var(--muted); }
+.empty-state .ico svg { width: 18px; height: 18px; }
+.empty-state h3 { margin: 0; font-size: 13.5px; color: var(--fg); font-weight: 600; }
+.empty-state p { margin: 0; max-width: 380px; font-size: 12.5px; }
+
+.switch { position: relative; width: 34px; height: 20px; border-radius: var(--r-full); border: 0; background: var(--line-strong); padding: 0; flex-shrink: 0; transition: background .18s var(--ease); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .18s var(--ease); }
+.switch.on { background: var(--ok-c); }
+.switch.on::after { transform: translateX(14px); }
+.switch:disabled { opacity: .5; }
+
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-size: 12px; font-weight: 550; display: flex; justify-content: space-between; gap: 8px; }
+.field label .muted { font-weight: 400; font-family: var(--mono); font-size: 11px; }
+.input { height: 34px; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-sm); padding: 0 11px; outline: none; font-family: var(--mono); font-size: 12.5px; transition: border-color .12s, box-shadow .12s; }
+.input:focus { border-color: var(--line-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warm) 16%, transparent); }
+.input:disabled { opacity: .55; }
+
+/* ---------- Overview ---------- */
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-1); }
+.kpi { background: var(--panel); padding: 13px 15px 14px; min-width: 0; }
+.kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-value { font-size: 21px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.3; margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.kpi-value small { font-size: 13px; font-weight: 550; color: var(--muted); margin-left: 1px; }
+.kpi-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.kpi-meter { height: 3px; border-radius: 2px; background: var(--sunken); margin-top: 8px; overflow: hidden; }
+.kpi-meter i { display: block; height: 100%; border-radius: 2px; background: var(--fg); transition: width .7s var(--ease); }
+.kpi-meter i.warm { background: var(--warm); }
+
+.bars { display: flex; flex-direction: column; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: baseline; }
+.bar-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-val { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bar-track { grid-column: 1 / -1; height: 5px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
+.bar-fill { display: block; height: 100%; width: 0; border-radius: 3px; background: color-mix(in srgb, var(--fg) 72%, var(--panel)); transition: width .65s var(--ease); }
+.bar-row:first-child .bar-fill { background: var(--warm); }
+
+.stat-list { display: flex; flex-direction: column; }
+.stat-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.stat-row:first-child { padding-top: 2px; }
+.stat-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.stat-row span:first-child { color: var(--muted); }
+.stat-row span:last-child { font-weight: 550; font-variant-numeric: tabular-nums; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Tree (heat map) ---------- */
+.tree-card { position: relative; }
+.tree-toolbar { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; padding: 10px 18px 0; }
+.legend { display: inline-flex; align-items: center; gap: 14px; font-size: 11.5px; color: var(--muted); }
+.legend-item { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.legend-heat { display: inline-flex; gap: 2px; }
+.legend-heat i { width: 12px; height: 8px; border-radius: 2px; }
+.legend-weight { display: inline-flex; align-items: center; gap: 3px; }
+.legend-weight i { display: block; width: 14px; border-radius: 2px; background: var(--muted); opacity: .7; }
+.tree-scroll { overflow-x: auto; padding: 16px 18px 20px; }
+.tree-svg text { fill: var(--fg); font: 500 12px var(--font); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+.tree-svg text .w { fill: var(--muted); font: 400 11px var(--mono); }
+.tree-svg text.root-label { font-weight: 650; font-size: 13px; }
+.tree-svg .link { fill: none; stroke-linecap: round; transition: opacity .18s; }
+.tree-svg .node { cursor: default; transition: opacity .18s; }
+.tree-svg .node.can-toggle { cursor: pointer; }
+.tree-svg .node .hit { fill: transparent; }
+.tree-svg .node circle.dot-n { stroke: var(--panel); stroke-width: 2; transition: r .15s; }
+.tree-svg .node:hover circle.dot-n { r: 6; }
+.tree-svg .node .ring { fill: var(--panel); stroke-width: 1.5; }
+.tree-svg .node .plus { stroke: var(--muted); stroke-width: 1.4; stroke-linecap: round; }
+.tree-svg .node.more text { fill: var(--muted); font-weight: 500; }
+.tree-svg.focusing .link:not(.hl), .tree-svg.focusing .node:not(.hl) { opacity: .16; }
+.tree-svg.draw .link { stroke-dasharray: 1; stroke-dashoffset: 1; animation: drawLink .7s var(--ease) forwards; }
+.tree-svg.draw .node { opacity: 0; animation: fadeNode .4s var(--ease) forwards; }
+@keyframes drawLink { to { stroke-dashoffset: 0; } }
+@keyframes fadeNode { to { opacity: 1; } }
+.tree-tip { position: absolute; z-index: 10; pointer-events: none; min-width: 190px; max-width: 260px; padding: 10px 12px; border-radius: var(--r-md); background: var(--panel); border: 1px solid var(--line); box-shadow: var(--shadow-2); opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s; }
+.tree-tip.show { opacity: 1; transform: none; }
+.tip-name { font-weight: 600; font-size: 12.5px; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 10px; }
+.tip-name span:last-child { font-family: var(--mono); font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.tip-row { display: flex; justify-content: space-between; gap: 12px; font-size: 11.5px; color: var(--muted); padding: 2px 0; }
+.tip-row b { color: var(--fg); font-weight: 550; font-variant-numeric: tabular-nums; }
+.tip-meter { height: 4px; border-radius: 2px; background: var(--sunken); margin: 3px 0 5px; overflow: hidden; }
+.tip-meter i { display: block; height: 100%; border-radius: 2px; }
+.tip-path { font-size: 11px; color: var(--muted); margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+
+/* ---------- Ledger ---------- */
+.summary-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-1); }
+.table { width: 100%; border-collapse: collapse; }
+.table th { text-align: left; font-size: 11.5px; font-weight: 550; color: var(--muted); padding: 9px 18px; border-bottom: 1px solid var(--line); background: var(--sunken); white-space: nowrap; }
+.table td { padding: 11px 18px; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 20px; }
+.table tr:last-child td { border-bottom: 0; }
+.table tbody tr { transition: background .12s; }
+.table tbody tr:hover { background: color-mix(in srgb, var(--fg) 2%, transparent); }
+.table td.time { font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; }
+.table td.agent { font-weight: 550; white-space: nowrap; }
+.table td .purpose { color: var(--muted); font-size: 12px; line-height: 17px; }
+.agent-cell { display: flex; align-items: center; gap: 8px; }
+.avatar { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-size: 10.5px; font-weight: 650; background: var(--sunken); border: 1px solid var(--line); color: var(--fg); text-transform: uppercase; flex-shrink: 0; }
+.table-wrap { overflow-x: auto; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+
+/* ---------- Ask Twin ---------- */
+.chat-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: var(--s-4); align-items: start; }
+.chat-card { display: flex; flex-direction: column; height: calc(100vh - 118px); min-height: 520px; }
+.chat-top { display: flex; align-items: center; gap: 8px; padding: 12px 14px 12px 18px; border-bottom: 1px solid var(--line); }
+.chat-log { flex: 1; overflow-y: auto; padding: 20px 22px; display: flex; flex-direction: column; gap: 16px; scroll-behavior: smooth; }
+.chat-hero { margin: auto; max-width: 540px; width: 100%; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 0; }
+.chat-hero .ico { width: 44px; height: 44px; border-radius: 12px; background: var(--fg); color: var(--panel); display: grid; place-items: center; margin-bottom: 6px; }
+.chat-hero h3 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.015em; }
+.chat-hero p { margin: 0 0 12px; color: var(--muted); font-size: 12.5px; max-width: 440px; }
+.starters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.starter { text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 1px; transition: border-color .12s, background .12s, transform .12s; }
+.starter:hover:not(:disabled) { border-color: var(--line-strong); background: var(--sunken); }
+.starter:active:not(:disabled) { transform: scale(.99); }
+.starter b { font-weight: 600; font-size: 12.5px; }
+.starter span { color: var(--muted); font-size: 12px; }
+.starter:disabled { opacity: .5; }
+@keyframes msgIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.msg-user { align-self: flex-end; max-width: 76%; background: var(--accent); color: var(--on-accent); padding: 8px 13px; border-radius: 14px 14px 4px 14px; word-break: break-word; animation: msgIn .22s var(--ease) both; }
+.msg-bot { display: flex; gap: 11px; align-items: flex-start; animation: msgIn .28s var(--ease) both; }
+.msg-avatar { width: 26px; height: 26px; border-radius: 8px; background: var(--sunken); border: 1px solid var(--line); display: grid; place-items: center; flex-shrink: 0; color: var(--fg); }
+.msg-avatar svg { width: 14px; height: 14px; }
+.msg-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); min-height: 22px; }
+.msg-headline { font-size: 13.5px; line-height: 1.6; }
+.msg-note { font-size: 12.5px; color: var(--muted); background: var(--sunken); border-radius: var(--r-sm); padding: 8px 11px; }
+.msg-section { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-top: 2px; }
+.msg-list { margin: 0; padding-left: 17px; display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.msg-actions { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.msg-action { display: flex; gap: 10px; align-items: baseline; padding: 9px 12px; font-size: 12.5px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.msg-action:last-child { border-bottom: 0; }
+.msg-action-n { font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--warm); flex-shrink: 0; }
+.followups { display: flex; flex-wrap: wrap; gap: 6px; }
+.followups button { border: 1px solid var(--line); background: var(--panel); color: var(--fg); font-size: 12px; padding: 4px 10px; border-radius: var(--r-full); transition: border-color .12s, background .12s; }
+.followups button:hover { border-color: var(--line-strong); background: var(--sunken); }
+.thinking { display: inline-flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12.5px; padding-top: 3px; }
 .thinking-dots { display: inline-flex; gap: 4px; }
-.thinking-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulseDot 1.2s infinite ease-in-out; }
-.thinking-dots span:nth-child(2) { animation-delay: 0.18s; }
-.thinking-dots span:nth-child(3) { animation-delay: 0.36s; }
-.msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); font-family: var(--mono); }
-.msg-tag { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); font-weight: 600; }
-.msg-tag-cloud { border-color: color-mix(in srgb, var(--warm) 60%, var(--line)); color: var(--warm); }
-.msg-headline { font-size: 13.5px; line-height: 1.55; color: var(--fg); }
-.msg-note { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--warm); padding-left: 10px; }
-.msg-section-title { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 2px; }
-.msg-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-variant-numeric: tabular-nums; }
-.msg-actions { display: flex; flex-direction: column; gap: 6px; }
-.msg-action-item { display: flex; gap: 9px; align-items: baseline; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; font-size: 12.5px; }
-.msg-action-num { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--warm); flex-shrink: 0; }
-.followup-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
-.followup-chips button { font-size: 11.5px; color: var(--muted); padding: 4px 11px; }
-.followup-chips button:hover { color: var(--fg); }
+.thinking-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: pulse 1.2s infinite ease-in-out; }
+.thinking-dots i:nth-child(2) { animation-delay: .16s; }
+.thinking-dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes pulse { 0%, 80%, 100% { opacity: .25; transform: scale(.8); } 40% { opacity: 1; transform: scale(1.1); } }
+.composer { padding: 12px 14px 14px; border-top: 1px solid var(--line); }
+.composer-box { display: flex; align-items: flex-end; gap: 8px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel); padding: 6px 6px 6px 12px; transition: border-color .12s, box-shadow .12s; }
+.composer-box:focus-within { border-color: var(--line-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warm) 14%, transparent); }
+.composer textarea { flex: 1; border: 0; outline: none; background: none; resize: none; max-height: 140px; min-height: 22px; padding: 5px 0; line-height: 1.5; }
+.composer textarea::placeholder { color: var(--muted); }
+.composer-hint { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 7px; padding: 0 2px; }
+kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: var(--panel); }
 
-/* Animated Inline Visualizations inside Chat Cards */
-.viz-stack { display: flex; flex-direction: column; gap: 10px; margin: 2px 0; }
-.viz-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
-.viz-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
-.viz-title { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
-.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px; }
-.kpi-tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
-.kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-.kpi-val { font-size: 18px; font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); line-height: 1.25; }
-.kpi-tile.tone-accent .kpi-val { color: var(--accent); }
-.kpi-tile.tone-warm .kpi-val { color: var(--warm); }
-.kpi-sub { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.viz-stack { display: flex; flex-direction: column; gap: 10px; }
+.viz-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.viz-card { border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; background: var(--panel); }
+.viz-title { font-size: 11.5px; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.kpi-tile { background: var(--panel); padding: 10px 12px; display: flex; flex-direction: column; gap: 1px; }
+.kpi-tile .l { font-size: 11px; color: var(--muted); }
+.kpi-tile .v { font-size: 17px; font-weight: 650; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; }
+.kpi-tile.tone-warm .v { color: var(--warm); }
+.kpi-tile .s { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .donut-wrap { display: flex; align-items: center; gap: 16px; }
-.donut-svg { width: 108px; height: 108px; flex-shrink: 0; overflow: visible; }
-.donut-track { fill: none; stroke: var(--line); stroke-width: 11; }
-.donut-seg { fill: none; stroke-width: 11; stroke-linecap: butt; transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1); }
-.donut-center-val { font-size: 18px; font-weight: 700; font-family: var(--mono); fill: var(--fg); stroke: none; text-anchor: middle; dominant-baseline: central; }
-.donut-center-lbl { font-size: 9.5px; fill: var(--muted); stroke: none; text-anchor: middle; text-transform: uppercase; letter-spacing: 0.06em; }
+.donut-svg { width: 100px; height: 100px; flex-shrink: 0; }
+.donut-track { fill: none; stroke: var(--sunken); stroke-width: 12; }
+.donut-seg { fill: none; stroke-width: 12; transition: stroke-dashoffset .8s var(--ease); }
+.donut-val { font: 650 17px var(--font); fill: var(--fg); text-anchor: middle; dominant-baseline: central; }
+.donut-lbl { font: 500 9.5px var(--font); fill: var(--muted); text-anchor: middle; }
 .donut-legend { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
-.donut-leg-row { display: flex; align-items: center; gap: 7px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.donut-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.donut-leg-val { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
-.vbar-list { display: flex; flex-direction: column; gap: 8px; }
-.vbar-item { display: flex; flex-direction: column; gap: 4px; }
-.vbar-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.vbar-name { font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vbar-val { font-family: var(--mono); color: var(--muted); font-size: 11.5px; white-space: nowrap; }
-.vbar-track { height: 7px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-.vbar-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
-.vbar-fill.tone-accent { background: var(--accent); }
-.vbar-fill.tone-warm { background: var(--warm); }
-.vbar-fill.tone-cool { background: var(--cool); }
-.vbar-fill.tone-muted { background: var(--muted); }
-.rhythm-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: end; padding-top: 6px; }
-.rhythm-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
-.rhythm-bar-box { width: 100%; max-width: 44px; height: 84px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; padding: 2px; gap: 2px; }
-.rhythm-seg { width: 100%; height: 0%; border-radius: 5px; transition: height 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
-.rhythm-seg.deep { background: var(--accent); }
+.donut-leg { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.donut-leg i { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+.donut-leg span:last-child { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.vbars { display: flex; flex-direction: column; gap: 9px; }
+.vbar-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 4px; }
+.vbar-head span:first-child { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar-head span:last-child { color: var(--muted); font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.vbar-track { height: 5px; background: var(--sunken); border-radius: 3px; overflow: hidden; }
+.vbar-fill { height: 100%; width: 0; border-radius: 3px; transition: width .65s var(--ease); }
+.rhythm-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: end; }
+.rhythm-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.rhythm-box { width: 100%; max-width: 40px; height: 80px; background: var(--sunken); border-radius: 6px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; gap: 2px; }
+.rhythm-seg { width: 100%; height: 0; transition: height .7s var(--ease); }
+.rhythm-seg.deep { background: color-mix(in srgb, var(--fg) 75%, var(--panel)); }
 .rhythm-seg.waste { background: var(--warm); }
-.rhythm-lbl { font-size: 11px; font-weight: 600; color: var(--fg); text-align: center; }
-.rhythm-sub { font-size: 10px; color: var(--muted); font-family: var(--mono); text-align: center; }
-.rhythm-tag { font-size: 9.5px; font-family: var(--mono); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-.rhythm-tag.peak { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
-.rhythm-tag.leak { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 55%, var(--line)); }
-.gauge-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
-.gauge-big { font-size: 15px; font-weight: 700; font-family: var(--mono); color: var(--fg); }
-.gauge-track { height: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-.gauge-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cool), var(--accent), var(--warm)); transition: width 0.72s cubic-bezier(0.22, 1, 0.36, 1); }
-.gauge-note { font-size: 11.5px; color: var(--muted); margin-top: 7px; font-family: var(--mono); }
+.rhythm-l { font-size: 11px; font-weight: 600; }
+.rhythm-s { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
+.rhythm-tag { font-size: 10px; padding: 0 6px; border-radius: var(--r-full); border: 1px solid var(--line); color: var(--muted); }
+.rhythm-tag.peak { color: var(--ok-c); border-color: color-mix(in srgb, var(--ok-c) 35%, var(--line)); }
+.rhythm-tag.leak { color: var(--warm); border-color: var(--warm-line); }
+.gauge-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-size: 12px; color: var(--muted); }
+.gauge-head b { color: var(--fg); font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.gauge-track { height: 8px; background: var(--sunken); border-radius: var(--r-full); overflow: hidden; }
+.gauge-fill { height: 100%; width: 0; border-radius: var(--r-full); background: linear-gradient(90deg, var(--cool), var(--warm)); transition: width .75s var(--ease); }
+.gauge-note { font-size: 11.5px; color: var(--muted); margin-top: 7px; }
 
-.chat-form { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-.chat-input { flex: 1; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; padding: 10px 14px; border-radius: 10px; outline: none; }
-.chat-input:focus { border-color: var(--accent); }
-.btn-primary, .btn-ghost, .btn-danger { border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; transition: opacity 0.15s ease, border-color 0.15s ease; }
-.btn-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.btn-primary:disabled, .btn-ghost:disabled { opacity: 0.45; cursor: default; }
-.btn-ghost { background: none; color: var(--muted); }
-.btn-ghost:hover { color: var(--fg); border-color: var(--muted); }
-.btn-danger { background: none; color: var(--warm); border-color: color-mix(in srgb, var(--warm) 50%, var(--line)); }
-.btn-danger:hover { border-color: var(--warm); }
-.link-btn { border: 0; background: none; color: var(--warm); font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
-
-/* Settings (BYOK Cloud Provider + Class Filter) */
-.provider-panel { margin-bottom: 18px; display: flex; flex-direction: column; gap: 14px; }
-.provider-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.provider-pills { display: flex; flex-wrap: wrap; gap: 7px; }
-.provider-pills button { border: 1px solid var(--line); background: var(--bg); color: var(--muted); font: inherit; font-weight: 500; font-size: 12.5px; padding: 6px 13px; border-radius: 999px; cursor: pointer; transition: all 0.15s ease; }
-.provider-pills button:hover { color: var(--fg); border-color: var(--muted); }
-.provider-pills button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
-.risk-banner { border: 1px solid color-mix(in srgb, var(--warm) 55%, var(--line)); background: color-mix(in srgb, var(--warm) 9%, var(--bg)); color: var(--fg); border-radius: 10px; padding: 11px 14px; font-size: 12px; line-height: 1.5; }
-.risk-banner strong { color: var(--warm); }
-.provider-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
-.field-group { display: flex; flex-direction: column; gap: 5px; }
-.field-group label { font-size: 11.5px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
-.field-input { border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-family: var(--mono); font-size: 12.5px; padding: 8px 12px; border-radius: 9px; outline: none; }
-.field-input:focus { border-color: var(--accent); }
-.risk-check { display: flex; align-items: flex-start; gap: 9px; font-size: 12.5px; color: var(--fg); cursor: pointer; line-height: 1.45; }
-.risk-check input { margin-top: 3px; accent-color: var(--warm); width: 15px; height: 15px; flex-shrink: 0; }
-.provider-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.provider-feedback { font-size: 12px; font-family: var(--mono); color: var(--muted); }
-.provider-feedback.ok { color: var(--accent); }
-.provider-feedback.err { color: var(--warm); }
-.settings-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
-.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px; }
+/* ---------- Settings ---------- */
+.section-head { display: flex; align-items: flex-end; gap: var(--s-4); margin: 6px 0 12px; }
+.section-head h2 { margin: 0; font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; }
+.section-head p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; max-width: 560px; }
+.providers { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+.provider.local { grid-column: 1 / -1; }
+.provider.tagged { padding-right: 70px; }
+.provider { position: relative; text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-md); padding: 11px 12px 11px 36px; display: flex; flex-direction: column; gap: 2px; transition: border-color .12s, box-shadow .12s, background .12s; }
+.provider::before { content: ""; position: absolute; left: 12px; top: 13px; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--line-strong); background: var(--panel); transition: background .12s, border-color .12s; }
+.provider:hover:not(:disabled) { border-color: var(--line-strong); }
+.provider.on { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+.provider.on::before { border-color: var(--fg); background: var(--fg); box-shadow: inset 0 0 0 3px var(--panel); }
+.provider b { font-weight: 600; font-size: 12.5px; }
+.provider span { font-size: 11.5px; color: var(--muted); }
+.provider .tag { position: absolute; right: 8px; top: 9px; height: 18px; font-size: 10.5px; padding: 0 6px; }
+.provider:disabled { opacity: .6; }
+.cloud-box { display: none; flex-direction: column; gap: 14px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.cloud-box.show { display: flex; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.check { display: flex; align-items: flex-start; gap: 10px; font-size: 12.5px; line-height: 1.5; cursor: pointer; }
+.check input { margin: 2px 0 0; width: 15px; height: 15px; accent-color: var(--fg); flex-shrink: 0; }
+.card-foot { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--sunken); border-radius: 0 0 var(--r-lg) var(--r-lg); flex-wrap: wrap; }
+.feedback { font-size: 12px; color: var(--muted); }
+.feedback.ok { color: var(--ok-c); }
+.feedback.err { color: var(--danger-c); }
 .class-list { display: flex; flex-direction: column; }
-.class-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.class-row:last-child { border-bottom: 0; padding-bottom: 2px; }
-.class-row.off .class-name { color: var(--muted); text-decoration: line-through; }
-.class-info { min-width: 0; flex: 1; }
-.class-title-line { display: flex; align-items: center; gap: 8px; }
-.class-name { font-weight: 600; color: var(--fg); }
-.class-time { font-size: 11px; color: var(--muted); font-family: var(--mono); font-variant-numeric: tabular-nums; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
-.class-desc { font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
-.switch { position: relative; width: 38px; height: 22px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); cursor: pointer; padding: 0; flex-shrink: 0; transition: background 0.16s ease, border-color 0.16s ease; }
-.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transition: transform 0.16s ease, background 0.16s ease; }
-.switch.on { background: var(--fg); border-color: var(--fg); }
-.switch.on::after { transform: translateX(16px); background: var(--bg); }
-.notice-banner { border: 1px solid var(--line); background: var(--panel); color: var(--muted); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 12px; }
+.class-row { display: flex; align-items: center; gap: 14px; padding: 11px 18px; border-bottom: 1px solid var(--line); transition: background .12s; }
+.class-row:last-child { border-bottom: 0; }
+.class-row:hover { background: color-mix(in srgb, var(--fg) 2%, transparent); }
+.class-info { flex: 1; min-width: 0; }
+.class-title { display: flex; align-items: center; gap: 8px; font-weight: 550; }
+.class-desc { color: var(--muted); font-size: 12px; margin-top: 1px; }
+.class-time { font-family: var(--mono); font-size: 11.5px; color: var(--muted); min-width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.class-row.off .class-title { color: var(--muted); }
+.class-meter { width: 80px; height: 4px; border-radius: 2px; background: var(--sunken); overflow: hidden; flex-shrink: 0; }
+.class-meter i { display: block; height: 100%; background: color-mix(in srgb, var(--fg) 55%, var(--panel)); border-radius: 2px; }
+.class-row.off .class-meter i { background: var(--line-strong); }
+
+/* ---------- Toast ---------- */
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 50; display: flex; flex-direction: column; gap: 8px; }
+.toast { display: flex; align-items: center; gap: 9px; padding: 9px 13px; border-radius: var(--r-md); background: var(--fg); color: var(--bg); font-size: 12.5px; font-weight: 500; box-shadow: var(--shadow-2); animation: toastIn .25s var(--ease); }
+.toast.err .dot { background: var(--danger-c); box-shadow: none; }
+.toast .dot { box-shadow: none; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+@media (max-width: 1040px) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .grid-3 { grid-template-columns: 1fr 1fr; }
+  .chat-layout, .grid-2-1 { grid-template-columns: 1fr; }
+  .chat-side { display: none; }
+}
+@media (max-width: 760px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar { position: static; height: auto; flex-direction: row; align-items: center; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .brand { padding: 0 8px 0 0; }
+  .brand-sub, .nav-label, .sidebar-foot { display: none; }
+  .nav { flex-direction: row; }
+  .nav .count { display: none; }
+  .topbar, .page { padding-left: 16px; padding-right: 16px; }
+  .grid-3, .summary-strip { grid-template-columns: 1fr 1fr; }
+  .starters { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <h1>Atoshi</h1>
-    <span class="sub">Your Twin, built on this Mac</span>
-    <span class="badge" id="backend"></span>
-    <span class="spacer"></span>
-    <nav class="nav-tabs" aria-label="Dashboard sections">
-      <button type="button" data-tab="twin" class="on">Twin</button>
-      <button type="button" data-tab="chat">Ask Twin</button>
-      <button type="button" data-tab="settings">Settings <span class="tab-pill" id="settings-pill"></span></button>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 8h3.2M6.2 8c2 0 2-4.5 4.3-4.5H13M6.2 8c2 0 2 4.5 4.3 4.5H13M6.2 8H13"/><circle cx="3" cy="8" r="1.4" fill="currentColor" stroke="none"/></svg></div>
+      <div><div class="brand-name">Atoshi</div><div class="brand-sub">Your Twin, on this Mac</div></div>
+    </div>
+    <nav class="nav" aria-label="Sections">
+      <button type="button" data-page="overview" class="on"><span data-icon="overview"></span>Overview</button>
+      <button type="button" data-page="chat"><span data-icon="chat"></span>Ask Twin</button>
+      <button type="button" data-page="mirror"><span data-icon="mirror"></span>X Mirror</button>
+      <button type="button" data-page="ledger"><span data-icon="ledger"></span>Ledger<span class="count" id="nav-ledger-count"></span></button>
     </nav>
-    <span class="toggle" id="view-toggle"><button type="button" data-view="now" class="on">Now</button><button type="button" data-view="long">Long-term</button></span>
-  </header>
-
-  <div id="tab-twin" class="tab-pane active">
-    <div class="grid">
-      <div class="panel">
-        <h2>Tree</h2>
-        <div class="legend"><span>thickness = time</span><span>warmth = how sure <span class="heat"></span></span></div>
-        <div class="chips" id="filters"></div>
-        <div id="tree"></div>
-      </div>
-      <div>
-        <div class="panel"><h2>Where time goes</h2><div id="shares"></div></div>
-        <section class="panel"><h2>Task intents</h2><div id="intents"></div></section>
-        <section class="panel"><h2>Rhythm</h2><div id="habits"></div></section>
+    <div class="nav-label">Configure</div>
+    <nav class="nav" aria-label="Configuration">
+      <button type="button" data-page="settings"><span data-icon="settings"></span>Settings<span class="count" id="nav-settings-count"></span></button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="engine-card">
+        <div class="engine-row"><span class="dot" id="engine-dot"></span><span id="engine-name">Local SLM</span></div>
+        <div class="engine-meta" id="engine-meta">On-device · nothing leaves this Mac</div>
+        <div class="engine-meta mono" id="backend"></div>
+        <button type="button" data-goto="settings">Change engine</button>
       </div>
     </div>
+  </aside>
 
-    <section class="panel"><h2>X Mirror</h2><div id="mirror"></div></section>
-    <section class="panel"><h2>Ledger · what Agents received</h2><ul class="ledger" id="ledger"></ul></section>
-  </div>
-
-  <div id="tab-chat" class="tab-pane">
-    <div class="grid">
-      <div class="panel chat-shell">
-        <div class="chat-header-bar">
-          <h2>Ask Twin · Personal Analyst</h2>
-          <span class="badge badge-local" id="chat-engine-badge">Local SLM · 100% On-Device</span>
-          <span class="badge" id="chat-turns-badge">Context · 0 turns</span>
-          <span class="spacer"></span>
-          <button type="button" class="link-btn" id="chat-switch-engine" style="font-size:12px">Configure API Key / Model</button>
-        </div>
-        <div id="chat-offline-note" class="notice-banner" style="display:none">
-          Static snapshot mode: open this dashboard from the running Atoshi menu-bar app (<strong>◉ → Open Twin</strong>) to run live interactive queries.
-        </div>
-        <div class="prompt-starters" id="prompt-starters">
-          <button type="button" data-q="Where do I usually waste my time on?">Where do I waste time?</button>
-          <button type="button" data-q="What type of a person am I based on my tracked history?">What type of person am I?</button>
-          <button type="button" data-q="What can I do to invest my time more efficiently?">Invest time more efficiently</button>
-          <button type="button" data-q="When am I most focused vs most distracted during the day?">Peak focus vs distraction hours</button>
-          <button type="button" data-q="What topics and subjects hold my real attention?">My real topic gravity</button>
-        </div>
-        <div class="chat-log" id="chat-log">
-          <div class="chat-empty" id="chat-welcome">
-            <strong>Direct, visual, context-aware answers from your own history.</strong><br>
-            Every reply grounds itself in your exact sealed Episodes, attaches animated inline charts for your real numbers, and keeps conversational context so you can ask follow-ups naturally. Runs 100% offline on Atoshi's SLM by default — or connect your own Gemini, Claude, or ChatGPT API key in Settings.
-          </div>
-        </div>
-        <form class="chat-form" id="chat-form">
-          <input class="chat-input" id="chat-input" type="text" autocomplete="off" placeholder="Ask your Twin — e.g. 'Where do I usually waste my time on?' or follow up on the last reply">
-          <button class="btn-primary" id="chat-send" type="submit">Ask Twin</button>
-          <button class="btn-ghost" id="chat-clear" type="button">New Chat</button>
-        </form>
-      </div>
-      <div>
-        <div class="panel">
-          <h2>Live Evidence Context</h2>
-          <div id="chat-context"></div>
-        </div>
-        <section class="panel">
-          <h2>How Answers Stay Honest</h2>
-          <div class="sub" style="font-size:12px;line-height:1.55">
-            1. <strong>Exact Rust Digest &amp; Charts:</strong> every chart, duration, check loop, and switch reflex is calculated deterministically.<br>
-            2. <strong>Multi-Turn Memory:</strong> follow-ups carry your recent chat context seamlessly across turns.<br>
-            3. <strong>Privacy Choice:</strong> runs 100% offline on Atoshi's SLM by default; optional third-party API keys live in <button type="button" class="link-btn" id="jump-settings">Settings</button> at your own risk.
-          </div>
-        </section>
-      </div>
-    </div>
-  </div>
-
-  <div id="tab-settings" class="tab-pane">
-    <div id="settings-offline-note" class="notice-banner" style="display:none">
-      Static snapshot mode: open <strong>◉ → Open Twin</strong> from the running Atoshi menu-bar app (or use <code>atoshi settings</code> / <code>atoshi provider</code> in the terminal) to change settings live.
-    </div>
-
-    <div class="panel provider-panel">
-      <div class="provider-top">
-        <div>
-          <strong style="font-size:14px">AI Analyst Engine · Bring Your Own API Key (Optional)</strong>
-          <div class="sub" style="font-size:12px">Atoshi's Local SLM keeps 100% of your data private on this Mac. Optionally plug in your own Gemini, Claude, ChatGPT, or OpenAI-compatible key to analyse your Twin in Ask Twin.</div>
-        </div>
-        <span class="spacer"></span>
-        <span class="badge" id="provider-active-badge">Local SLM</span>
-      </div>
-
-      <div class="provider-pills" id="provider-pills"></div>
-
-      <div id="provider-cloud-box" style="display:none;flex-direction:column;gap:12px">
-        <div class="risk-banner">
-          <strong>Privacy Notice — At Your Own Risk:</strong> The entire point of Atoshi's Local SLM is zero-cloud privacy. If you enable a third-party provider, Ask Twin sends your <strong>aggregated Twin summary</strong> (excluding <code>Private</code> categories, raw keystrokes, and screen contents) plus your chat messages over HTTPS to that provider's servers under their privacy policy. Your API key is stored locally in <code>chat_provider.json</code> (<code>0600</code>) and never synced.
-        </div>
-        <div class="provider-fields">
-          <div class="field-group">
-            <label for="provider-key">API Key <span id="provider-key-hint" class="tab-pill"></span></label>
-            <input class="field-input" id="provider-key" type="password" autocomplete="off" placeholder="Paste your API key">
-          </div>
-          <div class="field-group">
-            <label for="provider-model">Model <span class="tab-pill" id="provider-model-default"></span></label>
-            <input class="field-input" id="provider-model" type="text" autocomplete="off" placeholder="Leave blank for default">
-          </div>
-          <div class="field-group" id="provider-url-group" style="display:none">
-            <label for="provider-url">Base URL (OpenAI-Compatible)</label>
-            <input class="field-input" id="provider-url" type="text" autocomplete="off" placeholder="https://openrouter.ai/api/v1">
-          </div>
-        </div>
-        <label class="risk-check">
-          <input type="checkbox" id="provider-risk-check">
-          <span>I understand Atoshi's Local SLM keeps everything private on-device, and I choose at my own risk to send my aggregated Twin summary &amp; chat prompts to this third-party AI provider.</span>
-        </label>
-      </div>
-
-      <div class="provider-actions">
-        <button type="button" class="btn-primary" id="provider-save">Save Engine</button>
-        <button type="button" class="btn-ghost" id="provider-test" style="display:none">Test Connection</button>
-        <button type="button" class="btn-danger" id="provider-clear" style="display:none">Remove Saved Key</button>
-        <span class="provider-feedback" id="provider-feedback"></span>
-      </div>
-    </div>
-
-    <div class="panel settings-bar">
-      <div>
-        <strong id="settings-summary-title">Class Filter</strong>
-        <div class="sub" style="font-size:12px">Toggle off any class to stop recording new Episodes in it and hide it from your Twin, Exports, and Ask Twin.</div>
-      </div>
+  <div class="content" id="content">
+    <header class="topbar" id="topbar">
+      <div><h1 id="page-title">Overview</h1><p id="page-sub">How your attention is spent, and how sure your Twin is about it.</p></div>
       <span class="spacer"></span>
-      <div class="chips" style="margin:0" id="preset-buttons">
-        <button type="button" data-preset="all">Track All</button>
-        <button type="button" data-preset="work_focus">Work &amp; Study Only</button>
-        <button type="button" data-preset="privacy_strict">Privacy Strict</button>
+      <div class="seg" id="view-toggle" role="tablist" aria-label="Time window">
+        <button type="button" data-view="now" class="on">Last 28 days</button>
+        <button type="button" data-view="long">Long-term</button>
       </div>
-      <span class="badge" id="settings-status">Synced locally</span>
-    </div>
-    <div class="settings-grid">
-      <div class="panel">
-        <h2>Site &amp; App Categories</h2>
-        <div class="class-list" id="settings-categories"></div>
+    </header>
+
+    <!-- Overview -->
+    <section class="page active" id="page-overview">
+      <div class="stack">
+        <div class="kpis" id="kpis"></div>
+
+        <div class="card tree-card" id="tree-card">
+          <div class="card-head">
+            <h2>Attention tree</h2>
+            <span class="hint">Hover to trace a branch · click to fold it</span>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="tree-reset">Expand all</button>
+          </div>
+          <div class="tree-toolbar">
+            <div class="chips" id="filters"></div>
+            <span class="spacer"></span>
+            <div class="legend" data-legend></div>
+          </div>
+          <div class="tree-scroll"><div id="tree"></div></div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card"><div class="card-head"><h2>Where time goes</h2></div><div class="card-body"><div class="bars" id="shares"></div></div></div>
+          <div class="card"><div class="card-head"><h2>Task intents</h2></div><div class="card-body"><div class="bars" id="intents"></div></div></div>
+          <div class="card"><div class="card-head"><h2>Focus rhythm</h2></div><div class="card-body"><div class="stat-list" id="habits"></div></div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><h2>Recent agent access</h2><span class="spacer"></span><button type="button" class="btn btn-ghost btn-sm" data-goto="ledger">View ledger <span data-icon="arrow"></span></button></div>
+          <div class="table-wrap" style="margin-top:12px" id="ledger-preview"></div>
+        </div>
       </div>
-      <div class="panel">
-        <h2>Task Intents · SLM Classes</h2>
-        <div class="class-list" id="settings-intents"></div>
+    </section>
+
+    <!-- Ask Twin -->
+    <section class="page" id="page-chat">
+      <div class="chat-layout">
+        <div class="card chat-card">
+          <div class="chat-top">
+            <span class="badge badge-ok" id="chat-engine-badge"><span class="dot"></span>Local SLM</span>
+            <span class="badge" id="chat-turns-badge">No context yet</span>
+            <span class="spacer"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="chat-clear"><span data-icon="plus"></span>New chat</button>
+          </div>
+          <div class="chat-log" id="chat-log"></div>
+          <form class="composer" id="chat-form">
+            <div id="chat-offline-note" class="callout" style="display:none;margin-bottom:10px"><span data-icon="info"></span><span>This is a static snapshot. Open the dashboard from the Atoshi menu bar (<strong>◉ → Open Twin</strong>) to ask questions live.</span></div>
+            <div class="composer-box">
+              <textarea id="chat-input" rows="1" autocomplete="off" placeholder="Ask about your time, focus or habits…"></textarea>
+              <button class="btn btn-primary btn-icon" id="chat-send" type="submit" aria-label="Send"><span data-icon="send"></span></button>
+            </div>
+            <div class="composer-hint"><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd>+<kbd>Enter</kbd> for a new line</span><span id="chat-privacy">Grounded in your sealed Episodes</span></div>
+          </form>
+        </div>
+        <aside class="stack chat-side">
+          <div class="card"><div class="card-head"><h2>Evidence in scope</h2></div><div class="card-body"><div class="stat-list" id="chat-context"></div></div></div>
+          <div class="card">
+            <div class="card-head"><h2>How answers stay honest</h2></div>
+            <div class="card-body stack" style="gap:10px;font-size:12.5px;color:var(--muted)">
+              <div><strong style="color:var(--fg)">Exact numbers.</strong> Every chart, duration and count is computed deterministically from your data.</div>
+              <div><strong style="color:var(--fg)">Context aware.</strong> Follow-ups carry the recent conversation.</div>
+              <div><strong style="color:var(--fg)">Private by default.</strong> Runs on-device unless you add your own key in <button type="button" class="btn-link" data-goto="settings" style="border:0;background:none;padding:0;color:var(--fg);text-decoration:underline;font-size:inherit">Settings</button>.</div>
+            </div>
+          </div>
+        </aside>
       </div>
-      <div class="panel">
-        <h2>Observable Activities</h2>
-        <div class="class-list" id="settings-activities"></div>
+    </section>
+
+    <!-- X Mirror -->
+    <section class="page" id="page-mirror">
+      <div class="card tree-card" id="mirror-card">
+        <div class="card-head">
+          <h2>You on X</h2>
+          <span class="badge" id="mirror-posts"></span>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost btn-sm" id="mirror-reset">Expand all</button>
+        </div>
+        <div class="tree-toolbar">
+          <span class="hint muted" style="font-size:12px">Topics and Authors are relative scores; Formats and Rhythm are time; Engagement is counts. Thickness compares siblings.</span>
+          <span class="spacer"></span>
+          <div class="legend" data-legend></div>
+        </div>
+        <div class="tree-scroll"><div id="mirror"></div></div>
       </div>
-    </div>
+    </section>
+
+    <!-- Ledger -->
+    <section class="page" id="page-ledger">
+      <div class="stack">
+        <div class="summary-strip" id="ledger-summary"></div>
+        <div class="card">
+          <div class="card-head"><h2>Requests</h2><span class="hint">The 50 most recent things AI Agents asked your Twin for</span></div>
+          <div class="table-wrap" style="margin-top:12px" id="ledger"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings -->
+    <section class="page" id="page-settings">
+      <div id="settings-offline-note" class="callout" style="display:none;margin-bottom:16px"><span data-icon="info"></span><span>This is a static snapshot. Open <strong>◉ → Open Twin</strong> from the Atoshi menu bar, or use <code>atoshi settings</code> / <code>atoshi provider</code>, to change settings.</span></div>
+
+      <div class="section-head"><div><h2>AI engine</h2><p>Atoshi's local model keeps everything on this Mac. You can optionally bring your own key to analyse your Twin with a cloud model.</p></div><span class="spacer"></span><span class="badge" id="provider-active-badge"></span></div>
+      <div class="card">
+        <div class="card-body" style="padding-top:16px">
+          <div class="providers" id="provider-pills"></div>
+          <div class="cloud-box" id="provider-cloud-box">
+            <div class="callout warm"><span data-icon="alert"></span><span><strong>Your summary will leave this Mac.</strong> Ask Twin will send your aggregated Twin summary (never <code>Private</code> categories, keystrokes or screen contents) and your chat messages to this provider over HTTPS, under their privacy policy. The key is stored locally in <code>chat_provider.json</code> (<code>0600</code>) and never synced.</span></div>
+            <div class="fields">
+              <div class="field"><label for="provider-key">API key <span class="muted" id="provider-key-hint"></span></label><input class="input" id="provider-key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste your API key"></div>
+              <div class="field"><label for="provider-model">Model <span class="muted" id="provider-model-default"></span></label><input class="input" id="provider-model" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Leave blank for default"></div>
+              <div class="field" id="provider-url-group" style="display:none"><label for="provider-url">Base URL <span class="muted">OpenAI-compatible</span></label><input class="input" id="provider-url" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://openrouter.ai/api/v1"></div>
+            </div>
+            <label class="check"><input type="checkbox" id="provider-risk-check"><span>I understand the local model keeps everything on-device, and I choose to send my aggregated Twin summary and chat messages to this provider.</span></label>
+          </div>
+        </div>
+        <div class="card-foot">
+          <button type="button" class="btn btn-primary" id="provider-save">Save</button>
+          <button type="button" class="btn" id="provider-test" style="display:none">Test connection</button>
+          <span class="feedback" id="provider-feedback"></span>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost btn-danger" id="provider-clear" style="display:none">Remove saved key</button>
+        </div>
+      </div>
+
+      <div class="section-head" style="margin-top:32px"><div><h2>Tracking</h2><p>Turn a class off to stop recording new Episodes in it and hide it from your Twin, exports and Ask Twin.</p></div><span class="spacer"></span><span class="badge" id="settings-status">Saved locally</span></div>
+      <div class="card">
+        <div class="card-head" style="padding-bottom:12px;border-bottom:1px solid var(--line)">
+          <div class="seg" id="class-tabs">
+            <button type="button" data-group="categories" class="on">Categories<span class="c"></span></button>
+            <button type="button" data-group="intents">Task intents<span class="c"></span></button>
+            <button type="button" data-group="activities">Activities<span class="c"></span></button>
+          </div>
+          <span class="spacer"></span>
+          <span class="hint">Presets</span>
+          <div class="seg" id="preset-buttons">
+            <button type="button" data-preset="all">Track all</button>
+            <button type="button" data-preset="work_focus">Work &amp; study</button>
+            <button type="button" data-preset="privacy_strict">Privacy strict</button>
+          </div>
+        </div>
+        <div class="class-list" id="class-list"></div>
+      </div>
+      <p class="muted" style="font-size:12px;margin:12px 2px 0" id="settings-summary-title"></p>
+    </section>
   </div>
-</main>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
 
 <script>
 /*ATOSHI_DATA*/
 let data = window.ATOSHI;
 const NS = "http://www.w3.org/2000/svg";
 const MAX_CHILDREN = 7;
+const $ = (id) => document.getElementById(id);
 
-function el(name, attrs = {}, parent) {
+/* ---------- Icons (16px, stroke) ---------- */
+const ICONS = {
+  overview: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
+  chat: '<path d="M13.5 8a5.5 5.5 0 0 1-8.1 4.85L2.5 13.5l.65-2.9A5.5 5.5 0 1 1 13.5 8Z"/>',
+  mirror: '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11M2.5 8h11"/>',
+  ledger: '<path d="M8 1.8 2.8 4v3.6c0 3.1 2.2 5.6 5.2 6.6 3-1 5.2-3.5 5.2-6.6V4L8 1.8Z"/><path d="m5.8 8 1.5 1.5 2.9-3"/>',
+  settings: '<path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/>',
+  send: '<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>',
+  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+  info: '<circle cx="8" cy="8" r="5.8"/><path d="M8 7.3v3.4M8 5.2v.1"/>',
+  alert: '<path d="M7.1 2.6 1.9 11.8a1 1 0 0 0 .9 1.5h10.4a1 1 0 0 0 .9-1.5L8.9 2.6a1 1 0 0 0-1.8 0Z"/><path d="M8 6.3v3M8 11.2v.1"/>',
+  arrow: '<path d="M3.5 8h9M8.5 4l4 4-4 4"/>',
+  spark: '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2"/>',
+  tree: '<path d="M3 8h3.2M6.2 8c2 0 2-4.5 4.3-4.5H13M6.2 8c2 0 2 4.5 4.3 4.5H13M6.2 8H13"/>',
+  shield: '<path d="M8 1.8 2.8 4v3.6c0 3.1 2.2 5.6 5.2 6.6 3-1 5.2-3.5 5.2-6.6V4L8 1.8Z"/>',
+};
+const icon = (name, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+function hydrateIcons(root = document) {
+  for (const slot of root.querySelectorAll("[data-icon]")) {
+    if (slot.dataset.done) continue;
+    slot.outerHTML = icon(slot.dataset.icon);
+  }
+}
+
+/* ---------- Helpers ---------- */
+function svgEl(name, attrs = {}, parent) {
   const node = document.createElementNS(NS, name);
   for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
   parent?.appendChild(node);
   return node;
 }
-
-const heat = (c) => `color-mix(in oklch, var(--warm) ${Math.round(c * 100)}%, var(--cool))`;
-
+function h(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+const heat = (c) => `color-mix(in oklab, var(--warm) ${Math.round(Math.max(0, Math.min(1, c || 0)) * 100)}%, var(--cool))`;
+const human = (n) => String(n || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/ ([A-Z])([a-z])/g, (m, a, b) => ` ${a.toLowerCase()}${b}`);
+const pct = (v) => `${Math.round((v || 0) * 100)}%`;
 function fmtSecs(secs) {
   const s = Math.max(0, Math.round(secs || 0));
   if (s < 60) return `${s}s`;
   if (s < 3600) return `${Math.floor(s / 60)}m`;
   return `${Math.floor(s / 3600)}h ${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
 }
-
 function appendBoldText(container, text) {
-  const parts = String(text || "").split("**");
-  parts.forEach((part, idx) => {
-    if (idx % 2 === 1) {
-      const strong = document.createElement("strong");
-      strong.textContent = part;
-      container.appendChild(strong);
-    } else if (part) {
-      container.appendChild(document.createTextNode(part));
-    }
+  String(text || "").split("**").forEach((part, idx) => {
+    if (idx % 2 === 1) container.appendChild(h("strong", null, part));
+    else if (part) container.appendChild(document.createTextNode(part));
   });
 }
-
-function trim(node) {
-  const children = (node.children || []).slice(0, MAX_CHILDREN).map(trim);
-  const rest = (node.children || []).length - children.length;
-  if (rest > 0) children.push({ name: `+${rest} more`, weight: 0, confidence: 0, label: "", children: [], more: true });
-  return { ...node, children };
+const hasApi = () => Boolean(data.api?.url && data.api?.token);
+function toast(message, kind = "ok") {
+  const t = h("div", `toast ${kind}`);
+  t.append(h("span", "dot"), h("span", null, message));
+  $("toasts").appendChild(t);
+  setTimeout(() => { t.style.transition = "opacity .25s"; t.style.opacity = "0"; setTimeout(() => t.remove(), 260); }, 2600);
+}
+function emptyState(title, text, ico = "info") {
+  const box = h("div", "empty-state");
+  const i = h("div", "ico"); i.innerHTML = icon(ico);
+  box.append(i, h("h3", null, title), h("p", null, text));
+  return box;
+}
+function legendInto(node) {
+  node.innerHTML = "";
+  const heatItem = h("span", "legend-item");
+  heatItem.append(h("span", null, "Tentative"));
+  const scale = h("span", "legend-heat");
+  for (const c of [0, 0.25, 0.5, 0.75, 1]) { const i = h("i"); i.style.background = heat(c); scale.appendChild(i); }
+  heatItem.append(scale, h("span", null, "Certain"));
+  const wItem = h("span", "legend-item");
+  const w = h("span", "legend-weight");
+  for (const px of [1.5, 3, 5]) { const i = h("i"); i.style.height = `${px}px`; w.appendChild(i); }
+  wItem.append(w, h("span", null, "Time"));
+  node.append(heatItem, wItem);
 }
 
-function drawTree(container, root, scale = "root") {
+/* ---------- Attention tree (heat map) ---------- */
+const treeState = new Map(); // container id -> { collapsed:Set, showAll:Set, animate:bool }
+let measureCtx = null;
+function textWidth(text, font) {
+  measureCtx ??= document.createElement("canvas").getContext("2d");
+  measureCtx.font = font;
+  return measureCtx.measureText(text).width;
+}
+
+function prepare(node, path, state, depth = 0) {
+  const all = node.children || [];
+  const id = path;
+  const collapsed = state.collapsed.has(id) && all.length > 0;
+  let kids = [];
+  if (!collapsed) {
+    const limit = state.showAll.has(id) ? all.length : MAX_CHILDREN;
+    kids = all.slice(0, limit).map((c, i) => prepare(c, `${id}/${i}:${c.name}`, state, depth + 1));
+    const rest = all.length - kids.length;
+    if (rest > 0) kids.push({ name: `+${rest} more`, weight: 0, confidence: 0, label: "", children: [], more: true, id: `${id}/+more`, ownerId: id, depth: depth + 1, total: all.length });
+  }
+  return { ...node, id, depth, children: kids, collapsed, hiddenCount: collapsed ? all.length : 0, original: all.length };
+}
+
+function drawTree(container, rawRoot, scale = "root") {
+  const key = container.id;
+  if (!treeState.has(key)) treeState.set(key, { collapsed: new Set(), showAll: new Set(), animate: true });
+  const state = treeState.get(key);
   container.textContent = "";
-  if (!root || !root.children?.length) {
-    container.innerHTML = '<div class="empty">Nothing in view yet. Browse a little, adjust Settings, or backfill history in the extension.</div>';
+  const card = container.closest(".tree-card");
+  card.querySelector(".tree-tip")?.remove();
+
+  if (!rawRoot || !rawRoot.children?.length) {
+    container.appendChild(key === "mirror"
+      ? emptyState("No X activity yet", "Load the Atoshi browser extension and browse X; your Mirror fills in from what you actually view.", "mirror")
+      : emptyState("Nothing in view yet", "Browse a little, adjust which classes are tracked in Settings, or backfill history from the browser extension.", "tree"));
     return;
   }
-  root = trim(root);
-  const row = 26, pad = 10, charWidth = 6.6;
+
+  const root = prepare(rawRoot, "root", state);
+  const fontFamily = getComputedStyle(document.body).fontFamily;
+  const nameFont = `500 12px ${fontFamily}`;
+  const rootFont = `650 13px ${fontFamily}`;
+  const monoFont = `400 11px ${getComputedStyle(document.documentElement).getPropertyValue("--mono") || "monospace"}`;
+  const row = 28, colGap = 64, pad = 12;
+
   const widths = [];
-  (function measure(node, d) {
-    const text = node.name.length + (node.label ? node.label.length + 2 : 0);
-    widths[d] = Math.max(widths[d] ?? 0, text * charWidth + 40);
-    node.children.forEach((c) => measure(c, d + 1));
-  })(root, 0);
+  const nodes = [];
+  (function measure(node, d, parent) {
+    node.parent = parent;
+    nodes.push(node);
+    let w = textWidth(node.name, d === 0 ? rootFont : nameFont);
+    if (node.label) w += 7 + textWidth(node.label, monoFont);
+    if (node.collapsed) w += 7 + textWidth(`+${node.hiddenCount}`, monoFont);
+    node.labelW = w;
+    widths[d] = Math.max(widths[d] ?? 0, w + 11 + colGap);
+    node.children.forEach((c) => measure(c, d + 1, node));
+  })(root, 0, null);
   const columnX = widths.map((_, d) => widths.slice(0, d).reduce((a, b) => a + b, 0));
   let leaves = 0;
   (function place(node, d) {
     if (!node.children.length) node.y = leaves++ * row;
-    else { node.children.forEach((c) => place(c, d + 1)); node.y = node.children.reduce((s, c) => s + c.y, 0) / node.children.length; }
+    else { node.children.forEach((c) => place(c, d + 1)); node.y = (node.children[0].y + node.children[node.children.length - 1].y) / 2; }
     node.x = columnX[d];
   })(root, 0);
-  const width = widths.reduce((a, b) => a + b, 0) + pad;
-  const height = leaves * row + row;
-  const svg = el("svg", { viewBox: `-${pad} -${row / 2} ${width} ${height}`, width, height }, container);
-  const stroke = (node, parent) => {
-    if (node.more) return 1;
-    const base = scale === "siblings" ? Math.max(...parent.children.map((c) => c.weight), 1e-9) : Math.max(root.weight, 1e-9);
-    return 1.25 + 9 * Math.sqrt(Math.max(node.weight, 0) / base);
+
+  const width = widths.reduce((a, b) => a + b, 0) - colGap + 24;
+  const height = Math.max(leaves, 1) * row;
+  const svg = svgEl("svg", { class: `tree-svg${state.animate ? " draw" : ""}`, viewBox: `${-pad} ${-row / 2} ${width + pad} ${height}`, width: width + pad, height, role: "img", "aria-label": "Attention tree" }, container);
+  if (state.animate) setTimeout(() => svg.classList.remove("draw"), 1400);
+  state.animate = false;
+
+  const rootW = Math.max(root.weight, 1e-9);
+  const strokeW = (node) => {
+    if (node.more) return 1.25;
+    if (scale === "siblings" && node.depth === 1) return 3.5; // facets measure different units
+    const base = scale === "siblings" ? Math.max(...node.parent.children.map((c) => c.weight || 0), 1e-9) : rootW;
+    return 1.5 + 9 * Math.sqrt(Math.max(node.weight, 0) / base);
   };
-  (function draw(node) {
-    for (const child of node.children) {
-      const mid = (node.x + child.x) / 2;
-      el("path", {
-        d: `M${node.x},${node.y} C${mid},${node.y} ${mid},${child.y} ${child.x},${child.y}`,
-        fill: "none", "stroke-linecap": "round", style: `stroke:${heat(child.confidence)}`,
-        "stroke-width": stroke(child, node), opacity: child.more ? 0.4 : 0.9,
-      }, svg);
-      draw(child);
-    }
-    el("circle", { cx: node.x, cy: node.y, r: node.more ? 2 : 3.5, style: `fill:${heat(node.confidence)}` }, svg);
-    const label = el("text", { x: node.x + 9, y: node.y + 4 }, svg);
-    label.textContent = node.name;
-    if (node.label) {
-      const weight = el("tspan", { class: "weight", dx: 6 }, label);
-      weight.textContent = node.label;
-    }
-    const tip = el("title", {}, label);
-    tip.textContent = `${node.name}${node.label ? `: ${node.label}` : ""} · sure ${(node.confidence * 100).toFixed(0)}%`;
-  })(root);
-}
 
-function bars(container, rows, unit) {
-  container.innerHTML = rows.length ? "" : '<div class="empty">—</div>';
-  const max = Math.max(...rows.map((r) => r[1]), 1e-9);
-  for (const [name, value] of rows) {
-    const bar = document.createElement("div");
-    bar.className = "bar";
-    bar.innerHTML = `<span></span><span class="track"><span class="fill"></span></span><span class="n"></span>`;
-    bar.children[0].textContent = name;
-    bar.querySelector(".fill").style.width = `${(value / max) * 100}%`;
-    bar.querySelector(".n").textContent = unit === "%" ? `${Math.round(value * 100)}%` : `${Math.round(value)}m`;
-    container.appendChild(bar);
+  const linksG = svgEl("g", {}, svg);
+  const nodesG = svgEl("g", {}, svg);
+  const linkFor = new Map();
+  for (const node of nodes) {
+    if (!node.parent) continue;
+    const p = node.parent;
+    const sx = p.x + 11 + p.labelW + 8, ex = node.x - 7, mid = (sx + ex) / 2;
+    const path = svgEl("path", {
+      class: "link", d: `M${sx},${p.y} C${mid},${p.y} ${mid},${node.y} ${ex},${node.y}`,
+      pathLength: 1, "stroke-width": strokeW(node).toFixed(2),
+      style: `stroke:${node.more ? "var(--line-strong)" : heat(node.confidence)};animation-delay:${node.depth * 110}ms`,
+      opacity: node.more ? 0.8 : 0.92,
+    }, linksG);
+    linkFor.set(node.id, path);
   }
+  const nodeFor = new Map();
+  for (const node of nodes) {
+    const canToggle = !node.more && (node.original > 0) && node.depth > 0;
+    const g = svgEl("g", { class: `node${node.more ? " more" : ""}${canToggle || node.more ? " can-toggle" : ""}`, transform: `translate(${node.x},${node.y})`, style: `animation-delay:${node.depth * 110 + 120}ms` }, nodesG);
+    nodeFor.set(node.id, g);
+    svgEl("rect", { class: "hit", x: -8, y: -row / 2 + 2, width: node.labelW + 26, height: row - 4, rx: 6 }, g);
+    if (node.more) {
+      svgEl("circle", { class: "ring", r: 5, style: "stroke:var(--line-strong)" }, g);
+      svgEl("path", { class: "plus", d: "M-2.2,0H2.2M0,-2.2V2.2" }, g);
+    } else if (node.collapsed) {
+      svgEl("circle", { class: "ring", r: 5.5, style: `stroke:${heat(node.confidence)}` }, g);
+      svgEl("path", { class: "plus", d: "M-2.4,0H2.4M0,-2.4V2.4", style: `stroke:${heat(node.confidence)}` }, g);
+    } else {
+      const base = scale === "siblings" && node.parent ? Math.max(...node.parent.children.map((c) => c.weight || 0), 1e-9) : rootW;
+      const r = node.depth === 0 ? 5 : (scale === "siblings" && node.depth === 1) ? 3.5 : 3 + 1.6 * Math.sqrt(Math.max(node.weight, 0) / base);
+      svgEl("circle", { class: "dot-n", r: r.toFixed(2), style: `fill:${heat(node.confidence)}` }, g);
+    }
+    const text = svgEl("text", { x: 11, y: 4, class: node.depth === 0 ? "root-label" : "" }, g);
+    text.appendChild(document.createTextNode(node.name));
+    if (node.label) { const t = svgEl("tspan", { class: "w", dx: 7 }, text); t.textContent = node.label; }
+    if (node.collapsed) { const t = svgEl("tspan", { class: "w", dx: 7 }, text); t.textContent = `+${node.hiddenCount}`; }
+
+    g.addEventListener("mouseenter", () => focusBranch(node, true));
+    g.addEventListener("mouseleave", () => focusBranch(node, false));
+    g.addEventListener("mousemove", (e) => moveTip(e));
+    if (node.more) g.addEventListener("click", () => { state.showAll.add(node.ownerId); redraw(); });
+    else if (canToggle) g.addEventListener("click", () => {
+      state.collapsed.has(node.id) ? state.collapsed.delete(node.id) : state.collapsed.add(node.id);
+      redraw();
+    });
+  }
+
+  const tip = h("div", "tree-tip");
+  card.appendChild(tip);
+
+  function related(node) {
+    const set = new Set();
+    for (let n = node; n; n = n.parent) set.add(n.id);
+    (function down(n) { for (const c of n.children) { set.add(c.id); down(c); } })(node);
+    return set;
+  }
+  function focusBranch(node, on) {
+    svg.classList.toggle("focusing", on);
+    if (!on) { for (const el of svg.querySelectorAll(".hl")) el.classList.remove("hl"); tip.classList.remove("show"); return; }
+    for (const id of related(node)) { linkFor.get(id)?.classList.add("hl"); nodeFor.get(id)?.classList.add("hl"); }
+    fillTip(node);
+    tip.classList.add("show");
+  }
+  function fillTip(node) {
+    tip.innerHTML = "";
+    if (node.more) {
+      tip.append(h("div", "tip-name", node.name), h("div", "tip-row", `Click to show all ${node.total} branches`));
+      return;
+    }
+    const name = h("div", "tip-name");
+    name.append(h("span", null, node.name), h("span", null, node.label || ""));
+    tip.appendChild(name);
+    const conf = h("div", "tip-row"); conf.append(h("span", null, "Confidence")); const cb = h("b", null, pct(node.confidence)); conf.appendChild(cb);
+    const meter = h("div", "tip-meter"); const mi = h("i"); mi.style.width = pct(node.confidence); mi.style.background = heat(node.confidence); meter.appendChild(mi);
+    tip.append(conf, meter);
+    if (node.parent && node.parent.weight > 0 && node.weight > 0) {
+      const share = h("div", "tip-row"); share.append(h("span", null, `Share of ${node.parent.name}`), h("b", null, pct(node.weight / node.parent.weight)));
+      tip.appendChild(share);
+    }
+    if (node.depth > 0 && rootW > 0 && node.weight > 0 && scale === "root") {
+      const share = h("div", "tip-row"); share.append(h("span", null, "Share of total"), h("b", null, pct(node.weight / rootW)));
+      tip.appendChild(share);
+    }
+    if (node.original) {
+      const kids = h("div", "tip-row"); kids.append(h("span", null, "Branches"), h("b", null, String(node.original)));
+      tip.appendChild(kids);
+    }
+    const trail = []; for (let n = node; n; n = n.parent) trail.unshift(n.name);
+    const hint = node.depth > 0 && node.original ? (node.collapsed ? " · click to unfold" : " · click to fold") : "";
+    tip.appendChild(h("div", "tip-path", trail.join(" › ") + hint));
+  }
+  function moveTip(e) {
+    const rect = card.getBoundingClientRect();
+    let x = e.clientX - rect.left + 16, y = e.clientY - rect.top + 14;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    if (x + tw > rect.width - 8) x = e.clientX - rect.left - tw - 16;
+    if (y + th > rect.height - 8) y = e.clientY - rect.top - th - 12;
+    tip.style.left = `${Math.max(8, x)}px`; tip.style.top = `${Math.max(8, y)}px`;
+  }
+  function redraw() { drawTree(container, rawRoot, scale); }
 }
 
-let current = { tab: "twin", view: "now", filter: "All" };
+function resetTree(key) {
+  const s = treeState.get(key);
+  if (s) { s.collapsed.clear(); s.showAll.clear(); s.animate = true; }
+}
+
+/* ---------- Navigation ---------- */
+const PAGES = {
+  overview: ["Overview", "How your attention is spent, and how sure your Twin is about it."],
+  chat: ["Ask Twin", "Ask questions about your own history. Answers are grounded in your sealed Episodes."],
+  mirror: ["X Mirror", "What your X feed shows about you, built from posts you actually viewed."],
+  ledger: ["Ledger", "Every request an AI Agent made through a Grant, and what it received."],
+  settings: ["Settings", "Choose the AI engine and what Atoshi is allowed to track."],
+};
+let current = { page: "overview", view: "now", filter: "All", group: "categories" };
 let chatHistory = [];
 let selectedProviderId = null;
 
-function setTab(tab) {
-  current.tab = tab;
-  for (const pane of document.querySelectorAll(".tab-pane")) {
-    pane.classList.toggle("active", pane.id === `tab-${tab}`);
+function setPage(page) {
+  current.page = page;
+  for (const p of document.querySelectorAll(".page")) {
+    const on = p.id === `page-${page}`;
+    p.classList.toggle("active", on);
+    p.classList.toggle("enter", on);
   }
-  for (const btn of document.querySelectorAll(".nav-tabs button")) {
-    btn.classList.toggle("on", btn.dataset.tab === tab);
+  for (const b of document.querySelectorAll(".nav button")) b.classList.toggle("on", b.dataset.page === page);
+  $("page-title").textContent = PAGES[page][0];
+  $("page-sub").textContent = PAGES[page][1];
+  $("view-toggle").style.visibility = ["settings", "ledger"].includes(page) ? "hidden" : "";
+  window.scrollTo({ top: 0 });
+  if (page === "chat") setTimeout(() => $("chat-input").focus(), 50);
+}
+for (const b of document.querySelectorAll(".nav button")) b.addEventListener("click", () => setPage(b.dataset.page));
+document.addEventListener("click", (e) => { const g = e.target.closest("[data-goto]"); if (g) setPage(g.dataset.goto); });
+window.addEventListener("scroll", () => $("topbar").classList.toggle("scrolled", window.scrollY > 4), { passive: true });
+
+/* ---------- Overview ---------- */
+function renderKpis() {
+  const box = $("kpis");
+  box.innerHTML = "";
+  const d = data.digest?.[current.view] || {};
+  const twin = data.views[current.view];
+  const split = (v) => { const m = String(v ?? "—").match(/^([\d.]+)\s*(.*)$/); return m ? [m[1], m[2]] : [String(v ?? "—"), ""]; };
+  const tiles = [
+    { label: "Attended time", value: d.total_time || "—", sub: `${Number(d.episodes ?? 0).toLocaleString()} episodes` },
+    { label: "Today", value: d.today_time || "—", sub: `${d.active_days ?? 0} active days` },
+    { label: "Deep work", value: `${d.deep_share_pct ?? 0}%`, sub: "of attended time", meter: (d.deep_share_pct ?? 0) / 100 },
+    { label: "Drift", value: `${d.waste_share_pct ?? 0}%`, sub: d.top_leak ? `Mostly ${String(d.top_leak).replace(/\s*\(.*\)$/, "")}` : "No clear time sink", meter: (d.waste_share_pct ?? 0) / 100, warm: true },
+    { label: "Median focus", value: `${twin.focus.median_minutes}`, unit: "min", sub: `Longest ${twin.focus.longest_minutes} min` },
+    { label: "Confidence", value: `${d.confidence_pct ?? 0}%`, sub: `${twin.checks} quick checks`, meter: (d.confidence_pct ?? 0) / 100, heat: true },
+  ];
+  for (const t of tiles) {
+    const k = h("div", "kpi");
+    k.appendChild(h("div", "kpi-label", t.label));
+    const v = h("div", "kpi-value");
+    v.textContent = t.value;
+    if (t.unit) v.appendChild(h("small", null, ` ${t.unit}`));
+    k.appendChild(v);
+    k.appendChild(h("div", "kpi-sub", t.sub));
+    if (t.meter != null) {
+      const m = h("div", "kpi-meter"); const i = h("i", t.warm ? "warm" : "");
+      if (t.heat) i.style.background = heat(t.meter);
+      i.style.width = "0"; m.appendChild(i); k.appendChild(m);
+      requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = `${Math.max(2, t.meter * 100)}%`; }));
+    }
+    k.title = `${t.label}: ${t.value}${t.unit ? " " + t.unit : ""} — ${t.sub}`;
+    box.appendChild(k);
   }
-  document.getElementById("view-toggle").style.display = tab === "settings" ? "none" : "";
 }
 
-for (const btn of document.querySelectorAll(".nav-tabs button")) {
-  btn.addEventListener("click", () => setTab(btn.dataset.tab));
+function bars(container, rows) {
+  container.innerHTML = "";
+  if (!rows?.length) { container.appendChild(h("div", "muted", "No data in this window yet.")); return; }
+  const max = Math.max(...rows.map((r) => r[1]), 1e-9);
+  rows.slice(0, 7).forEach(([name, value]) => {
+    const r = h("div", "bar-row");
+    const track = h("span", "bar-track"); const fill = h("span", "bar-fill"); track.appendChild(fill);
+    r.append(h("span", "bar-name", human(name)), h("span", "bar-val", pct(value)), track);
+    container.appendChild(r);
+    requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.width = `${(value / max) * 100}%`; }));
+  });
 }
-document.getElementById("jump-settings").addEventListener("click", () => setTab("settings"));
-document.getElementById("chat-switch-engine").addEventListener("click", () => setTab("settings"));
+
+function statRows(container, rows) {
+  container.innerHTML = "";
+  for (const [k, v] of rows) {
+    const r = h("div", "stat-row");
+    r.append(h("span", null, k), h("span", null, String(v)));
+    r.lastChild.title = String(v);
+    container.appendChild(r);
+  }
+}
 
 function renderTree() {
-  const { view, filter } = current;
-  if (filter !== "All" && !data.filters[filter]) current.filter = "All";
-  const activeFilter = current.filter;
-  const tree = activeFilter === "All" ? data.views[view].tree : data.filters[activeFilter]?.[view];
-  drawTree(document.getElementById("tree"), tree);
-  const chips = document.getElementById("filters");
+  const { view } = current;
+  if (current.filter !== "All" && !data.filters?.[current.filter]) current.filter = "All";
+  const tree = current.filter === "All" ? data.views[view].tree : data.filters[current.filter]?.[view];
+  drawTree($("tree"), tree, "root");
+  const chips = $("filters");
   chips.textContent = "";
-  for (const name of ["All", ...Object.keys(data.filters)]) {
-    const chip = document.createElement("button");
+  for (const name of ["All", ...Object.keys(data.filters || {})]) {
+    const chip = h("button", `chip${name === current.filter ? " on" : ""}`, name);
     chip.type = "button";
-    chip.textContent = name;
-    chip.classList.toggle("on", name === activeFilter);
-    chip.addEventListener("click", () => { current.filter = name; renderTree(); });
+    chip.addEventListener("click", () => { current.filter = name; resetTree("tree"); renderTree(); });
     chips.appendChild(chip);
   }
 }
 
-function renderContext() {
-  const box = document.getElementById("chat-context");
-  box.textContent = "";
-  const d = data.digest?.[current.view];
-  const s = data.settings;
-  if (!d) return;
-  const rows = [
-    ["Scope window", current.view === "now" ? "Now (28 days)" : "Long-term"],
-    ["Tracked attended", d.total_time],
-    ["Today attended", d.today_time],
-    ["Deep / intentional", `${d.deep_share_pct}%`],
-    ["Passive / drift", `${d.waste_share_pct}%`],
-    ["Episodes", `${d.episodes} (${d.confidence_pct}% conf)`],
-    ["Focus median / max", `${d.focus_median} / ${d.focus_longest}`],
-    ["Quick <30s checks", String(d.checks)],
-    ["Top time sink", d.top_leak || "None"],
-    ["Peak focus hours", d.peak_focus || "Building..."],
-  ];
-  if (s) rows.push(["Classes enabled", `${s.enabled_count} / ${s.total_count}`]);
-  for (const [k, v] of rows) {
-    const row = document.createElement("div");
-    row.className = "stat";
-    const left = document.createElement("span");
-    left.textContent = k;
-    const right = document.createElement("span");
-    right.textContent = v;
-    row.append(left, right);
-    box.appendChild(row);
+function ledgerTable(entries) {
+  const wrap = document.createElement("div");
+  if (!entries.length) {
+    wrap.appendChild(emptyState("No agent has asked yet", "When an AI Agent uses a Grant, the request and what it received appear here.", "shield"));
+    return wrap;
+  }
+  const table = h("table", "table");
+  table.innerHTML = "<thead><tr><th>Time</th><th>Agent</th><th>Requested</th><th style='text-align:right'>Status</th></tr></thead>";
+  const body = h("tbody");
+  for (const e of entries) {
+    const tr = h("tr");
+    tr.appendChild(h("td", "time", e.time));
+    const agent = h("td", "agent"); const cell = h("div", "agent-cell");
+    cell.append(h("span", "avatar", (e.agent || "?").replace(/[^a-z0-9]/gi, "").slice(0, 2) || "?"), h("span", null, e.agent));
+    agent.appendChild(cell); tr.appendChild(agent);
+    const what = h("td"); what.appendChild(h("div", null, e.what));
+    if (e.purpose) what.appendChild(h("div", "purpose", e.purpose));
+    tr.appendChild(what);
+    const st = h("td"); st.style.textAlign = "right";
+    const b = h("span", `badge ${e.answered ? "badge-ok" : ""}`); b.append(h("span", `dot${e.answered ? "" : " idle"}`), document.createTextNode(e.answered ? "Answered" : "Denied"));
+    st.appendChild(b); tr.appendChild(st);
+    body.appendChild(tr);
+  }
+  table.appendChild(body);
+  wrap.appendChild(table);
+  return wrap;
+}
+
+function renderLedger() {
+  const entries = data.ledger || [];
+  $("ledger").replaceChildren(ledgerTable(entries));
+  $("ledger-preview").replaceChildren(ledgerTable(entries.slice(0, 4)));
+  $("nav-ledger-count").textContent = entries.length ? String(entries.length) : "";
+  const answered = entries.filter((e) => e.answered).length;
+  const agents = new Set(entries.map((e) => e.agent)).size;
+  const strip = $("ledger-summary");
+  strip.innerHTML = "";
+  for (const [label, value, sub] of [
+    ["Requests", entries.length, "Most recent 50"],
+    ["Answered", answered, entries.length ? `${Math.round((answered / entries.length) * 100)}% of requests` : "—"],
+    ["Denied", entries.length - answered, "Declined at the consent prompt"],
+    ["Agents", agents, agents === 1 ? "One agent" : "Distinct agents"],
+  ]) {
+    const k = h("div", "kpi");
+    k.append(h("div", "kpi-label", label), h("div", "kpi-value", String(value)), h("div", "kpi-sub", sub));
+    strip.appendChild(k);
   }
 }
 
+function renderMirror() {
+  const m = data.mirror?.[current.view];
+  $("mirror-posts").textContent = m?.label || "No posts yet";
+  $("mirror-posts").style.display = m ? "" : "none";
+  drawTree($("mirror"), m, "siblings");
+}
+
+function renderContext() {
+  const d = data.digest?.[current.view];
+  const s = data.settings;
+  if (!d) { $("chat-context").replaceChildren(h("div", "muted", "No digest yet.")); return; }
+  const rows = [
+    ["Window", current.view === "now" ? "Last 28 days" : "Long-term"],
+    ["Attended", d.total_time],
+    ["Today", d.today_time],
+    ["Deep work", `${d.deep_share_pct}%`],
+    ["Drift", `${d.waste_share_pct}%`],
+    ["Episodes", `${d.episodes} · ${d.confidence_pct}% sure`],
+    ["Focus median / max", `${d.focus_median} / ${d.focus_longest}`],
+    ["Quick checks", String(d.checks)],
+    ["Top time sink", d.top_leak || "None"],
+    ["Peak focus", d.peak_focus || "Forming"],
+  ];
+  if (s) rows.push(["Classes tracked", `${s.enabled_count} of ${s.total_count}`]);
+  statRows($("chat-context"), rows);
+}
+
+/* ---------- Engine status ---------- */
+function renderEngine() {
+  const p = data.provider || {};
+  const cloud = Boolean(p.is_cloud);
+  $("engine-dot").className = `dot${cloud ? " warm" : ""}`;
+  $("engine-name").textContent = cloud ? p.display_name : "Local SLM";
+  $("engine-meta").textContent = cloud ? `${p.effective_model} · summary sent to cloud` : "On-device · nothing leaves this Mac";
+  $("backend").textContent = data.backend || "Offline · Model2Vec";
+  const badge = $("chat-engine-badge");
+  badge.className = `badge ${cloud ? "badge-warm" : "badge-ok"}`;
+  badge.innerHTML = "";
+  badge.append(h("span", "dot"), document.createTextNode(cloud ? `${p.display_name} · ${p.effective_model}` : "Local SLM · on-device"));
+}
+
+/* ---------- Settings ---------- */
 function renderSettings() {
   const s = data.settings;
   if (!s) return;
-  const pill = document.getElementById("settings-pill");
-  pill.textContent = `${s.enabled_count}/${s.total_count}`;
-  document.getElementById("settings-summary-title").textContent =
-    `Class Filter · ${s.enabled_count} of ${s.total_count} classes tracked`;
+  $("nav-settings-count").textContent = `${s.enabled_count}/${s.total_count}`;
+  $("settings-summary-title").textContent = `${s.enabled_count} of ${s.total_count} classes are tracked. Changes apply immediately to new Episodes.`;
+  const live = hasApi();
+  $("settings-offline-note").style.display = live ? "none" : "";
+  $("chat-offline-note").style.display = live ? "none" : "";
+  for (const b of document.querySelectorAll("#preset-buttons button")) b.disabled = !live;
 
-  const hasApi = Boolean(data.api?.url && data.api?.token);
-  document.getElementById("settings-offline-note").style.display = hasApi ? "none" : "";
-  document.getElementById("chat-offline-note").style.display = hasApi ? "none" : "";
-
-  const buildGroup = (containerId, kind, items) => {
-    const container = document.getElementById(containerId);
-    container.textContent = "";
-    for (const item of items || []) {
-      const row = document.createElement("div");
-      row.className = `class-row${item.enabled ? "" : " off"}`;
-
-      const info = document.createElement("div");
-      info.className = "class-info";
-      const titleLine = document.createElement("div");
-      titleLine.className = "class-title-line";
-      const nameEl = document.createElement("span");
-      nameEl.className = "class-name";
-      nameEl.textContent = item.name;
-      const timeEl = document.createElement("span");
-      timeEl.className = "class-time";
-      timeEl.textContent = fmtSecs(item.seconds);
-      titleLine.append(nameEl, timeEl);
-
-      const descEl = document.createElement("div");
-      descEl.className = "class-desc";
-      descEl.textContent = item.description;
-      info.append(titleLine, descEl);
-
-      const sw = document.createElement("button");
-      sw.type = "button";
-      sw.className = `switch${item.enabled ? " on" : ""}`;
-      sw.setAttribute("role", "switch");
-      sw.setAttribute("aria-checked", String(item.enabled));
-      sw.setAttribute("aria-label", `Track ${item.name}`);
-      sw.disabled = !hasApi;
-      sw.addEventListener("click", () => updateSetting({ kind, name: item.name, enabled: !item.enabled }));
-
-      row.append(info, sw);
-      container.appendChild(row);
-    }
-  };
-
-  buildGroup("settings-categories", "category", s.categories);
-  buildGroup("settings-intents", "intent", s.intents);
-  buildGroup("settings-activities", "activity", s.activities);
+  for (const b of document.querySelectorAll("#class-tabs button")) {
+    const items = s[b.dataset.group] || [];
+    b.classList.toggle("on", b.dataset.group === current.group);
+    b.querySelector(".c").textContent = `${items.filter((i) => i.enabled).length}/${items.length}`;
+  }
+  const list = $("class-list");
+  list.textContent = "";
+  const items = s[current.group] || [];
+  const maxSecs = Math.max(...items.map((i) => i.seconds || 0), 1);
+  for (const item of items) {
+    const row = h("div", `class-row${item.enabled ? "" : " off"}`);
+    const info = h("div", "class-info");
+    info.append(h("div", "class-title", human(item.name)), h("div", "class-desc", item.description));
+    const meter = h("div", "class-meter"); const mi = h("i"); mi.style.width = `${((item.seconds || 0) / maxSecs) * 100}%`; meter.appendChild(mi);
+    meter.title = `${fmtSecs(item.seconds)} recorded`;
+    const sw = h("button", `switch${item.enabled ? " on" : ""}`);
+    sw.type = "button";
+    sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", String(item.enabled));
+    sw.setAttribute("aria-label", `Track ${item.name}`);
+    sw.disabled = !live;
+    sw.addEventListener("click", () => updateSetting({ kind: { categories: "category", intents: "intent", activities: "activity" }[current.group], name: item.name, enabled: !item.enabled }));
+    row.append(info, meter, h("span", "class-time", fmtSecs(item.seconds)), sw);
+    list.appendChild(row);
+  }
   renderProviderSettings();
 }
+for (const b of document.querySelectorAll("#class-tabs button")) b.addEventListener("click", () => { current.group = b.dataset.group; renderSettings(); });
 
 function renderProviderSettings() {
   const p = data.provider;
   if (!p) return;
-  const hasApi = Boolean(data.api?.url && data.api?.token);
+  const live = hasApi();
   if (!selectedProviderId) selectedProviderId = p.provider || "local";
+  const active = $("provider-active-badge");
+  active.className = `badge ${p.is_cloud ? "badge-warm" : "badge-ok"}`;
+  active.innerHTML = "";
+  active.append(h("span", "dot"), document.createTextNode(p.is_cloud ? `Active: ${p.display_name} (${p.effective_model})` : "Active: Local SLM"));
 
-  const activeBadge = document.getElementById("provider-active-badge");
-  const chatBadge = document.getElementById("chat-engine-badge");
-  const label = p.is_cloud ? `${p.active_label} · At Your Own Risk` : (p.active_label || "Local SLM · 100% On-Device");
-  activeBadge.textContent = p.is_cloud ? `Active: ${p.display_name} (${p.effective_model})` : "Active: Local SLM (Private)";
-  activeBadge.className = `badge ${p.is_cloud ? "badge-cloud" : "badge-local"}`;
-  chatBadge.textContent = label;
-  chatBadge.className = `badge ${p.is_cloud ? "badge-cloud" : "badge-local"}`;
-
-  const pills = document.getElementById("provider-pills");
+  const pills = $("provider-pills");
   pills.textContent = "";
   const catalog = p.catalog || [];
   for (const item of catalog) {
-    const btn = document.createElement("button");
+    const btn = h("button", `provider${item.is_cloud ? "" : " local"}${item.id === p.provider ? " tagged" : ""}${item.id === selectedProviderId ? " on" : ""}`);
     btn.type = "button";
-    btn.textContent = item.name;
-    btn.classList.toggle("on", item.id === selectedProviderId);
-    btn.disabled = !hasApi;
-    btn.addEventListener("click", () => {
-      selectedProviderId = item.id;
-      document.getElementById("provider-feedback").textContent = "";
-      renderProviderSettings();
-    });
+    btn.disabled = !live;
+    btn.setAttribute("aria-pressed", String(item.id === selectedProviderId));
+    btn.append(h("b", null, item.name.replace(" (Private)", "")), h("span", null, item.is_cloud ? (item.default_model || "Your own endpoint") : `On-device and private · ${item.default_model || "no key needed"}`));
+    if (item.id === p.provider) { const t = h("span", "badge tag", "In use"); btn.appendChild(t); }
+    btn.addEventListener("click", () => { selectedProviderId = item.id; $("provider-feedback").textContent = ""; renderProviderSettings(); });
     pills.appendChild(btn);
   }
-
   const chosen = catalog.find((c) => c.id === selectedProviderId) || catalog[0] || { id: "local", is_cloud: false };
   const isCloud = Boolean(chosen.is_cloud);
-  const cloudBox = document.getElementById("provider-cloud-box");
-  cloudBox.style.display = isCloud ? "flex" : "none";
-
-  const keyInput = document.getElementById("provider-key");
-  const modelInput = document.getElementById("provider-model");
-  const urlInput = document.getElementById("provider-url");
-  const urlGroup = document.getElementById("provider-url-group");
-  const riskCheck = document.getElementById("provider-risk-check");
-  const keyHint = document.getElementById("provider-key-hint");
-  const modelDef = document.getElementById("provider-model-default");
-
+  $("provider-cloud-box").classList.toggle("show", isCloud);
+  const keyInput = $("provider-key"), modelInput = $("provider-model"), urlInput = $("provider-url"), riskCheck = $("provider-risk-check");
   keyInput.placeholder = chosen.key_placeholder || "Paste API key";
-  keyHint.textContent = p.has_key && p.provider === selectedProviderId ? `Saved: ${p.key_hint}` : (p.has_key ? `Current key: ${p.key_hint}` : "");
-  modelDef.textContent = chosen.default_model ? `default: ${chosen.default_model}` : "";
+  $("provider-key-hint").textContent = p.has_key ? (p.provider === selectedProviderId ? `saved ${p.key_hint}` : `current ${p.key_hint}`) : "";
+  $("provider-model-default").textContent = chosen.default_model ? `default ${chosen.default_model}` : "";
   modelInput.placeholder = chosen.default_model || "";
-  if (document.activeElement !== modelInput) {
-    modelInput.value = p.provider === selectedProviderId ? (p.model || "") : "";
-  }
-  urlGroup.style.display = selectedProviderId === "custom" ? "flex" : "none";
+  if (document.activeElement !== modelInput) modelInput.value = p.provider === selectedProviderId ? (p.model || "") : "";
+  $("provider-url-group").style.display = selectedProviderId === "custom" ? "flex" : "none";
   urlInput.placeholder = chosen.default_base_url || "https://openrouter.ai/api/v1";
-  if (document.activeElement !== urlInput) {
-    urlInput.value = p.provider === selectedProviderId ? (p.base_url || "") : "";
-  }
-  if (!riskCheck.dataset.touched) {
-    riskCheck.checked = Boolean(p.risk_accepted);
-  }
-
-  document.getElementById("provider-save").disabled = !hasApi;
-  document.getElementById("provider-save").textContent = isCloud ? `Save & Use ${chosen.name}` : "Use Local SLM (Private)";
-  document.getElementById("provider-test").style.display = isCloud ? "" : "none";
-  document.getElementById("provider-test").disabled = !hasApi;
-  document.getElementById("provider-clear").style.display = p.has_key ? "" : "none";
-  document.getElementById("provider-clear").disabled = !hasApi;
+  if (document.activeElement !== urlInput) urlInput.value = p.provider === selectedProviderId ? (p.base_url || "") : "";
+  if (!riskCheck.dataset.touched) riskCheck.checked = Boolean(p.risk_accepted);
+  for (const i of [keyInput, modelInput, urlInput, riskCheck]) i.disabled = !live;
+  const save = $("provider-save");
+  save.disabled = !live;
+  save.textContent = isCloud ? `Use ${chosen.name}` : "Use Local SLM";
+  $("provider-test").style.display = isCloud ? "" : "none";
+  $("provider-test").disabled = !live;
+  $("provider-clear").style.display = p.has_key ? "" : "none";
+  $("provider-clear").disabled = !live;
 }
+$("provider-risk-check").addEventListener("change", (e) => { e.target.dataset.touched = "1"; });
 
-document.getElementById("provider-risk-check").addEventListener("change", (e) => {
-  e.target.dataset.touched = "1";
-});
+function setFeedback(text, kind = "") { const fb = $("provider-feedback"); fb.className = `feedback ${kind}`; fb.textContent = text; }
+function providerPayload() {
+  return {
+    provider: selectedProviderId || "local",
+    api_key: $("provider-key").value.trim(),
+    model: $("provider-model").value.trim(),
+    base_url: $("provider-url").value.trim(),
+  };
+}
+function applyFresh(fresh) { data = fresh; window.ATOSHI = fresh; render(current.view, { keepTree: true }); }
 
 async function saveProviderConfig() {
-  const fb = document.getElementById("provider-feedback");
-  fb.className = "provider-feedback";
-  fb.textContent = "Saving...";
-  const payload = {
-    provider: selectedProviderId || "local",
-    api_key: document.getElementById("provider-key").value.trim(),
-    model: document.getElementById("provider-model").value.trim(),
-    base_url: document.getElementById("provider-url").value.trim(),
-    risk_accepted: document.getElementById("provider-risk-check").checked,
-  };
+  setFeedback("Saving…");
   try {
-    const fresh = await apiPost("/api/provider", payload);
-    data = fresh;
-    window.ATOSHI = fresh;
-    document.getElementById("provider-key").value = "";
+    const fresh = await apiPost("/api/provider", { ...providerPayload(), risk_accepted: $("provider-risk-check").checked });
+    $("provider-key").value = "";
     selectedProviderId = fresh.provider?.provider || "local";
-    render(current.view);
-    fb.className = "provider-feedback ok";
-    fb.textContent = fresh.provider?.is_cloud
-      ? `Active: ${fresh.provider.display_name} (${fresh.provider.effective_model})`
-      : "Switched to Local SLM (100% private)";
-  } catch (err) {
-    fb.className = "provider-feedback err";
-    fb.textContent = err.message;
-  }
+    applyFresh(fresh);
+    const msg = fresh.provider?.is_cloud ? `Now using ${fresh.provider.display_name} (${fresh.provider.effective_model})` : "Now using the local model — fully private";
+    setFeedback(msg, "ok"); toast(msg);
+  } catch (err) { setFeedback(err.message, "err"); }
 }
-
 async function testProviderConnection() {
-  const fb = document.getElementById("provider-feedback");
-  const btn = document.getElementById("provider-test");
-  fb.className = "provider-feedback";
-  fb.textContent = "Testing connection...";
+  const btn = $("provider-test");
+  setFeedback("Testing connection…");
   btn.disabled = true;
-  try {
-    const res = await apiPost("/api/provider/test", {
-      provider: selectedProviderId || "local",
-      api_key: document.getElementById("provider-key").value.trim(),
-      model: document.getElementById("provider-model").value.trim(),
-      base_url: document.getElementById("provider-url").value.trim(),
-    });
-    fb.className = "provider-feedback ok";
-    fb.textContent = res.message || "Connected!";
-  } catch (err) {
-    fb.className = "provider-feedback err";
-    fb.textContent = err.message;
-  } finally {
-    btn.disabled = false;
-  }
+  try { const res = await apiPost("/api/provider/test", providerPayload()); setFeedback(res.message || "Connected", "ok"); }
+  catch (err) { setFeedback(err.message, "err"); }
+  finally { btn.disabled = false; }
 }
-
 async function clearProviderKey() {
-  const fb = document.getElementById("provider-feedback");
-  fb.className = "provider-feedback";
-  fb.textContent = "Clearing key...";
+  setFeedback("Removing key…");
   try {
     const fresh = await apiPost("/api/provider", { provider: "local", clear_key: true, risk_accepted: false });
-    data = fresh;
-    window.ATOSHI = fresh;
     selectedProviderId = "local";
-    document.getElementById("provider-key").value = "";
-    document.getElementById("provider-risk-check").checked = false;
-    delete document.getElementById("provider-risk-check").dataset.touched;
-    render(current.view);
-    fb.className = "provider-feedback ok";
-    fb.textContent = "API key removed · Local SLM restored.";
-  } catch (err) {
-    fb.className = "provider-feedback err";
-    fb.textContent = err.message;
-  }
+    $("provider-key").value = "";
+    $("provider-risk-check").checked = false;
+    delete $("provider-risk-check").dataset.touched;
+    applyFresh(fresh);
+    setFeedback("Key removed · local model restored", "ok"); toast("API key removed");
+  } catch (err) { setFeedback(err.message, "err"); }
 }
-
-document.getElementById("provider-save").addEventListener("click", saveProviderConfig);
-document.getElementById("provider-test").addEventListener("click", testProviderConnection);
-document.getElementById("provider-clear").addEventListener("click", clearProviderKey);
-
-function renderLedger() {
-  const ledger = document.getElementById("ledger");
-  ledger.textContent = "";
-  if (!data.ledger?.length) {
-    ledger.innerHTML = '<li class="empty">No Agent has asked yet.</li>';
-    return;
-  }
-  for (const entry of data.ledger) {
-    const li = document.createElement("li");
-    li.innerHTML = "<span></span><span></span><span></span><span></span>";
-    li.children[0].textContent = entry.time;
-    li.children[1].textContent = entry.agent;
-    li.children[2].textContent = `${entry.what}${entry.purpose ? ` · ${entry.purpose}` : ""}`;
-    li.children[3].textContent = entry.answered ? "answered" : "denied";
-    if (!entry.answered) li.classList.add("denied");
-    ledger.appendChild(li);
-  }
-}
-
-function render(view) {
-  current.view = view;
-  const twin = data.views[view];
-  document.getElementById("backend").textContent = data.backend || "Offline · Model2Vec";
-  renderTree();
-  bars(document.getElementById("shares"), twin.categories, "%");
-  bars(document.getElementById("intents"), twin.intents || [], "%");
-  const habits = document.getElementById("habits");
-  habits.innerHTML = "";
-  for (const [name, value] of [
-    ["Median focus run", `${twin.focus.median_minutes} min`],
-    ["Longest focus run", `${twin.focus.longest_minutes} min`],
-    ["Breaks", twin.focus.breaks],
-    ["Checks", twin.checks],
-  ]) {
-    const stat = document.createElement("div");
-    stat.className = "stat";
-    stat.innerHTML = "<span></span><span></span>";
-    stat.children[0].textContent = name;
-    stat.children[1].textContent = value;
-    habits.appendChild(stat);
-  }
-  drawTree(document.getElementById("mirror"), data.mirror[view], "siblings");
-  for (const button of document.querySelectorAll("#view-toggle button")) {
-    button.classList.toggle("on", button.dataset.view === view);
-  }
-  renderContext();
-  renderSettings();
-  renderLedger();
-}
-
-for (const button of document.querySelectorAll("#view-toggle button")) {
-  button.addEventListener("click", () => render(button.dataset.view));
-}
+$("provider-save").addEventListener("click", saveProviderConfig);
+$("provider-test").addEventListener("click", testProviderConnection);
+$("provider-clear").addEventListener("click", clearProviderKey);
 
 async function apiPost(path, payload) {
-  if (!data.api?.url || !data.api?.token) {
-    throw new Error("Open Twin from the running Atoshi menu-bar app to connect to the local daemon.");
-  }
+  if (!hasApi()) throw new Error("Open Twin from the running Atoshi menu-bar app to connect to the local daemon.");
   const resp = await fetch(`${data.api.url}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Atoshi-Token": data.api.token },
@@ -795,510 +1169,277 @@ async function apiPost(path, payload) {
   if (!resp.ok) throw new Error(body.error || `HTTP ${resp.status}`);
   return body;
 }
-
 async function updateSetting(payload) {
-  const badge = document.getElementById("settings-status");
-  badge.textContent = "Saving...";
+  const badge = $("settings-status");
+  badge.className = "badge"; badge.textContent = "Saving…";
   try {
     const fresh = await apiPost("/api/settings", payload);
-    data = fresh;
-    window.ATOSHI = fresh;
-    render(current.view);
-    badge.textContent = "Saved · active live";
+    applyFresh(fresh);
+    badge.className = "badge badge-ok"; badge.innerHTML = ""; badge.append(h("span", "dot"), document.createTextNode("Saved · live"));
   } catch (err) {
-    badge.textContent = `Error: ${err.message}`;
+    badge.className = "badge badge-warm"; badge.textContent = "Not saved";
+    toast(err.message, "err");
   }
 }
+for (const b of document.querySelectorAll("#preset-buttons button")) b.addEventListener("click", () => updateSetting({ preset: b.dataset.preset }));
 
-for (const btn of document.querySelectorAll("#preset-buttons button")) {
-  btn.addEventListener("click", () => updateSetting({ preset: btn.dataset.preset }));
+/* ---------- Render ---------- */
+function render(view, opts = {}) {
+  if (view !== current.view) { resetTree("tree"); resetTree("mirror"); }
+  current.view = view;
+  const twin = data.views[view];
+  for (const b of document.querySelectorAll("#view-toggle button")) b.classList.toggle("on", b.dataset.view === view);
+  renderKpis();
+  renderTree();
+  bars($("shares"), twin.categories);
+  bars($("intents"), twin.intents || []);
+  const d = data.digest?.[view] || {};
+  statRows($("habits"), [
+    ["Median focus run", `${twin.focus.median_minutes} min`],
+    ["Longest focus run", `${twin.focus.longest_minutes} min`],
+    ["Breaks", twin.focus.breaks],
+    ["Quick checks (<30s)", twin.checks],
+    ["Peak focus", d.peak_focus || "Forming"],
+  ]);
+  renderMirror();
+  renderContext();
+  renderEngine();
+  renderSettings();
+  renderLedger();
 }
+for (const b of document.querySelectorAll("#view-toggle button")) b.addEventListener("click", () => render(b.dataset.view));
+$("tree-reset").addEventListener("click", () => { resetTree("tree"); renderTree(); });
+$("mirror-reset").addEventListener("click", () => { resetTree("mirror"); renderMirror(); });
 
+/* ---------- Ask Twin ---------- */
+const STARTERS = [
+  ["Where do I waste time?", "Find the leaks in your day", "Where do I usually waste my time on?"],
+  ["What type of person am I?", "A read of your tracked history", "What type of a person am I based on my tracked history?"],
+  ["Invest my time better", "Concrete next moves", "What can I do to invest my time more efficiently?"],
+  ["Focus vs. distraction hours", "When you do your best work", "When am I most focused vs most distracted during the day?"],
+];
+function showWelcome(fresh = false) {
+  const log = $("chat-log");
+  log.innerHTML = "";
+  const hero = h("div", "chat-hero"); hero.id = "chat-welcome";
+  const i = h("div", "ico"); i.innerHTML = icon("chat", 20);
+  hero.append(i, h("h3", null, fresh ? "New conversation" : "Ask your Twin"),
+    h("p", null, "Direct answers with charts built from your real numbers. Follow-ups keep context. Runs on-device unless you connect your own key."));
+  const grid = h("div", "starters");
+  for (const [title, sub, q] of STARTERS) {
+    const b = h("button", "starter"); b.type = "button";
+    b.append(h("b", null, title), h("span", null, sub));
+    b.disabled = !hasApi();
+    b.addEventListener("click", () => submitQuestion(q));
+    grid.appendChild(b);
+  }
+  hero.appendChild(grid);
+  log.appendChild(hero);
+}
 function updateContextBadge() {
-  const badge = document.getElementById("chat-turns-badge");
   const turns = Math.floor(chatHistory.length / 2);
-  badge.textContent = `Context · ${turns} ${turns === 1 ? "turn" : "turns"}`;
-  const input = document.getElementById("chat-input");
-  input.placeholder = turns > 0
-    ? "Ask a follow-up (keeps context) — e.g. 'how do I fix #1?' or 'why at night?'"
-    : "Ask your Twin — e.g. 'Where do I usually waste my time on?' or 'What type of person am I?'";
+  $("chat-turns-badge").textContent = turns ? `${turns} ${turns === 1 ? "turn" : "turns"} in context` : "No context yet";
+  $("chat-input").placeholder = turns ? "Ask a follow-up — e.g. “how do I fix #1?”" : "Ask about your time, focus or habits…";
 }
-
 function animateCounter(node, target, suffix = "") {
   const end = Number(target);
   if (!Number.isFinite(end)) return;
   const start = performance.now();
-  const duration = 520;
-  function step(now) {
-    const t = Math.min(1, (now - start) / duration);
-    const eased = 1 - Math.pow(1 - t, 3);
-    node.textContent = `${Math.round(end * eased)}${suffix}`;
+  (function step(now) {
+    const t = Math.min(1, (now - start) / 520);
+    node.textContent = `${Math.round(end * (1 - Math.pow(1 - t, 3)))}${suffix}`;
     if (t < 1) requestAnimationFrame(step);
-  }
-  requestAnimationFrame(step);
+  })(start);
 }
-
 function toneColor(tone) {
   if (tone === "warm") return "var(--warm)";
   if (tone === "cool") return "var(--cool)";
-  if (tone === "muted") return "var(--muted)";
-  return "var(--accent)";
+  if (tone === "muted") return "var(--line-strong)";
+  return "color-mix(in srgb, var(--fg) 75%, var(--panel))";
 }
+const later = (fn) => requestAnimationFrame(() => requestAnimationFrame(fn));
 
 function buildVisualElement(viz) {
   if (!viz || !viz.type) return null;
-
   if (viz.type === "kpi_strip" && viz.items?.length) {
-    const grid = document.createElement("div");
-    grid.className = "kpi-grid";
+    const grid = h("div", "kpi-grid");
     for (const item of viz.items) {
-      const tile = document.createElement("div");
-      tile.className = `kpi-tile tone-${item.tone || "accent"}`;
-      const lbl = document.createElement("div");
-      lbl.className = "kpi-label";
-      lbl.textContent = item.label || "";
-      const val = document.createElement("div");
-      val.className = "kpi-val";
-      val.textContent = item.value || "";
-      if (typeof item.raw_num === "number") {
-        val.textContent = `0${item.suffix || ""}`;
-        requestAnimationFrame(() => animateCounter(val, item.raw_num, item.suffix || ""));
-      }
-      const sub = document.createElement("div");
-      sub.className = "kpi-sub";
-      sub.textContent = item.sub || "";
-      tile.append(lbl, val, sub);
+      const tile = h("div", `kpi-tile tone-${item.tone || "accent"}`);
+      const val = h("div", "v", item.value || "");
+      if (typeof item.raw_num === "number") { val.textContent = `0${item.suffix || ""}`; later(() => animateCounter(val, item.raw_num, item.suffix || "")); }
+      tile.append(h("div", "l", item.label || ""), val, h("div", "s", item.sub || ""));
       grid.appendChild(tile);
     }
     return { node: grid, fullWidth: true };
   }
-
   if (viz.type === "donut" && viz.segments?.length) {
-    const card = document.createElement("div");
-    card.className = "viz-card";
-    const title = document.createElement("div");
-    title.className = "viz-title";
-    title.textContent = viz.title || "Breakdown";
-    const wrap = document.createElement("div");
-    wrap.className = "donut-wrap";
-
-    const r = 42;
-    const circ = 2 * Math.PI * r;
-    const svg = el("svg", { viewBox: "0 0 112 112", class: "donut-svg" });
-    el("circle", { cx: 56, cy: 56, r, class: "donut-track" }, svg);
-
-    let offset = 0;
-    const animSegs = [];
+    const card = h("div", "viz-card");
+    const wrap = h("div", "donut-wrap");
+    const r = 42, circ = 2 * Math.PI * r;
+    const svg = svgEl("svg", { viewBox: "0 0 112 112", class: "donut-svg" });
+    svgEl("circle", { cx: 56, cy: 56, r, class: "donut-track" }, svg);
+    let offset = 0; const segs = [];
     for (const seg of viz.segments) {
       const p = Math.max(0, Math.min(100, Number(seg.pct) || 0));
       if (p <= 0) continue;
       const len = (p / 100) * circ;
-      const c = el("circle", {
-        cx: 56, cy: 56, r,
-        class: "donut-seg",
-        stroke: toneColor(seg.tone),
-        "stroke-dasharray": `${len} ${circ}`,
-        "stroke-dashoffset": circ,
-        transform: `rotate(${(offset * 360) - 90} 56 56)`,
-      }, svg);
-      animSegs.push({ node: c, targetOffset: 0 });
+      segs.push(svgEl("circle", { cx: 56, cy: 56, r, class: "donut-seg", stroke: toneColor(seg.tone), "stroke-dasharray": `${Math.max(0, len - 1.5)} ${circ}`, "stroke-dashoffset": circ, transform: `rotate(${offset * 360 - 90} 56 56)` }, svg));
       offset += p / 100;
     }
-
-    const centerVal = el("text", { x: 56, y: 52, class: "donut-center-val" }, svg);
-    centerVal.textContent = viz.center_value || "";
-    if (typeof viz.center_num === "number") {
-      centerVal.textContent = `0${viz.center_suffix || ""}`;
-      requestAnimationFrame(() => animateCounter(centerVal, viz.center_num, viz.center_suffix || ""));
-    }
-    const centerLbl = el("text", { x: 56, y: 69, class: "donut-center-lbl" }, svg);
-    centerLbl.textContent = viz.center_label || "";
-
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        animSegs.forEach((s, idx) => {
-          s.node.style.transitionDelay = `${idx * 90}ms`;
-          s.node.setAttribute("stroke-dashoffset", String(s.targetOffset));
-        });
-      });
-    });
-
-    const legend = document.createElement("div");
-    legend.className = "donut-legend";
+    const cv = svgEl("text", { x: 56, y: 52, class: "donut-val" }, svg);
+    cv.textContent = viz.center_value || "";
+    if (typeof viz.center_num === "number") { cv.textContent = `0${viz.center_suffix || ""}`; later(() => animateCounter(cv, viz.center_num, viz.center_suffix || "")); }
+    svgEl("text", { x: 56, y: 70, class: "donut-lbl" }, svg).textContent = viz.center_label || "";
+    later(() => segs.forEach((s, i) => { s.style.transitionDelay = `${i * 90}ms`; s.setAttribute("stroke-dashoffset", "0"); }));
+    const legend = h("div", "donut-legend");
     for (const seg of viz.segments) {
-      const row = document.createElement("div");
-      row.className = "donut-leg-row";
-      const dot = document.createElement("span");
-      dot.className = "donut-dot";
-      dot.style.background = toneColor(seg.tone);
-      const lbl = document.createElement("span");
-      lbl.textContent = seg.label || "";
-      const val = document.createElement("span");
-      val.className = "donut-leg-val";
-      val.textContent = `${seg.pct ?? 0}% · ${seg.detail || ""}`;
-      row.append(dot, lbl, val);
+      const row = h("div", "donut-leg"); const dot = h("i"); dot.style.background = toneColor(seg.tone);
+      row.append(dot, h("span", null, seg.label || ""), h("span", null, `${seg.pct ?? 0}%`));
+      if (seg.detail) row.title = `${seg.label}: ${seg.pct ?? 0}% · ${seg.detail}`;
       legend.appendChild(row);
     }
     wrap.append(svg, legend);
-    card.append(title, wrap);
+    card.append(h("div", "viz-title", viz.title || "Breakdown"), wrap);
     return { node: card, fullWidth: false };
   }
-
   if (viz.type === "bars" && viz.items?.length) {
-    const card = document.createElement("div");
-    card.className = "viz-card";
-    const title = document.createElement("div");
-    title.className = "viz-title";
-    title.textContent = viz.title || "Distribution";
-    const list = document.createElement("div");
-    list.className = "vbar-list";
-    const fills = [];
-    viz.items.forEach((item, idx) => {
-      const row = document.createElement("div");
-      row.className = "vbar-item";
-      const head = document.createElement("div");
-      head.className = "vbar-head";
-      const name = document.createElement("span");
-      name.className = "vbar-name";
-      name.textContent = item.label || "";
-      const val = document.createElement("span");
-      val.className = "vbar-val";
-      val.textContent = item.meta ? `${item.value_label} (${item.meta})` : (item.value_label || "");
-      head.append(name, val);
-      const track = document.createElement("div");
-      track.className = "vbar-track";
-      const fill = document.createElement("div");
-      fill.className = `vbar-fill tone-${item.tone || "accent"}`;
-      fill.style.transitionDelay = `${idx * 75}ms`;
-      track.appendChild(fill);
-      row.append(head, track);
-      list.appendChild(row);
-      fills.push({ node: fill, pct: Math.max(0, Math.min(100, Number(item.pct) || 0)) });
+    const card = h("div", "viz-card"); const list = h("div", "vbars"); const fills = [];
+    viz.items.forEach((item, i) => {
+      const row = h("div"); const head = h("div", "vbar-head");
+      head.append(h("span", null, item.label || ""), h("span", null, item.meta ? `${item.value_label} (${item.meta})` : (item.value_label || "")));
+      const track = h("div", "vbar-track"); const fill = h("div", "vbar-fill");
+      fill.style.background = toneColor(item.tone); fill.style.transitionDelay = `${i * 70}ms`;
+      track.appendChild(fill); row.append(head, track); list.appendChild(row);
+      fills.push([fill, Math.max(0, Math.min(100, Number(item.pct) || 0))]);
     });
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        for (const f of fills) f.node.style.width = `${f.pct}%`;
-      });
-    });
-    card.append(title, list);
+    later(() => fills.forEach(([f, p]) => { f.style.width = `${p}%`; }));
+    card.append(h("div", "viz-title", viz.title || "Distribution"), list);
     return { node: card, fullWidth: false };
   }
-
   if (viz.type === "rhythm" && viz.windows?.length) {
-    const card = document.createElement("div");
-    card.className = "viz-card";
-    const title = document.createElement("div");
-    title.className = "viz-title";
-    title.textContent = viz.title || "Daily Rhythm";
-    const cols = document.createElement("div");
-    cols.className = "rhythm-cols";
-    const animBars = [];
-    viz.windows.forEach((w, idx) => {
-      const col = document.createElement("div");
-      col.className = "rhythm-col";
-      const box = document.createElement("div");
-      box.className = "rhythm-bar-box";
+    const card = h("div", "viz-card"); const cols = h("div", "rhythm-cols"); const anim = [];
+    viz.windows.forEach((w, i) => {
+      const col = h("div", "rhythm-col"); const box = h("div", "rhythm-box");
       box.title = `${w.label} (${w.short}): ${w.total_label} · ${w.deep_pct}% deep, ${w.waste_pct}% drift`;
-      const hTotal = Math.max(0, Math.min(100, Number(w.height_pct) || 0));
-      const wasteH = Math.round((hTotal * (Number(w.waste_pct) || 0)) / 100);
-      const deepH = Math.max(0, hTotal - wasteH);
-      if (wasteH > 0) {
-        const segW = document.createElement("div");
-        segW.className = "rhythm-seg waste";
-        segW.style.transitionDelay = `${idx * 80}ms`;
-        box.appendChild(segW);
-        animBars.push({ node: segW, h: wasteH });
-      }
-      if (deepH > 0) {
-        const segD = document.createElement("div");
-        segD.className = "rhythm-seg deep";
-        segD.style.transitionDelay = `${idx * 80 + 40}ms`;
-        box.appendChild(segD);
-        animBars.push({ node: segD, h: deepH });
-      }
-      const lbl = document.createElement("div");
-      lbl.className = "rhythm-lbl";
-      lbl.textContent = w.label || "";
-      const sub = document.createElement("div");
-      sub.className = "rhythm-sub";
-      sub.textContent = w.total_label || "0s";
-      col.append(box, lbl, sub);
-      if (w.is_peak_focus || w.is_peak_waste) {
-        const tag = document.createElement("span");
-        tag.className = `rhythm-tag ${w.is_peak_focus ? "peak" : "leak"}`;
-        tag.textContent = w.is_peak_focus && w.is_peak_waste ? "Peak / Leak" : (w.is_peak_focus ? "Peak" : "Leak");
-        col.appendChild(tag);
-      }
+      const total = Math.max(0, Math.min(100, Number(w.height_pct) || 0));
+      const wasteH = Math.round((total * (Number(w.waste_pct) || 0)) / 100), deepH = Math.max(0, total - wasteH);
+      if (wasteH > 0) { const s = h("div", "rhythm-seg waste"); s.style.transitionDelay = `${i * 80}ms`; box.appendChild(s); anim.push([s, wasteH]); }
+      if (deepH > 0) { const s = h("div", "rhythm-seg deep"); s.style.transitionDelay = `${i * 80 + 40}ms`; box.appendChild(s); anim.push([s, deepH]); }
+      col.append(box, h("div", "rhythm-l", w.label || ""), h("div", "rhythm-s", w.total_label || "0s"));
+      if (w.is_peak_focus || w.is_peak_waste) col.appendChild(h("span", `rhythm-tag ${w.is_peak_focus ? "peak" : "leak"}`, w.is_peak_focus && w.is_peak_waste ? "Peak / Leak" : (w.is_peak_focus ? "Peak" : "Leak")));
       cols.appendChild(col);
     });
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        for (const b of animBars) b.node.style.height = `${b.h}%`;
-      });
-    });
-    card.append(title, cols);
+    later(() => anim.forEach(([s, hgt]) => { s.style.height = `${hgt}%`; }));
+    card.append(h("div", "viz-title", viz.title || "Daily rhythm"), cols);
     return { node: card, fullWidth: false };
   }
-
   if (viz.type === "gauge") {
-    const card = document.createElement("div");
-    card.className = "viz-card";
-    const title = document.createElement("div");
-    title.className = "viz-title";
-    title.textContent = viz.title || "Capacity Gauge";
-    const head = document.createElement("div");
-    head.className = "gauge-head";
-    const left = document.createElement("span");
-    const leftLbl = document.createElement("span");
-    leftLbl.className = "sub";
-    leftLbl.textContent = `${viz.left_label || ""}: `;
-    const leftVal = document.createElement("span");
-    leftVal.className = "gauge-big";
-    leftVal.textContent = viz.left_value || "";
-    left.append(leftLbl, leftVal);
-
-    const right = document.createElement("span");
-    const rightLbl = document.createElement("span");
-    rightLbl.className = "sub";
-    rightLbl.textContent = `${viz.right_label || ""}: `;
-    const rightVal = document.createElement("span");
-    rightVal.className = "gauge-big";
-    rightVal.textContent = viz.right_value || "";
-    right.append(rightLbl, rightVal);
+    const card = h("div", "viz-card"); const head = h("div", "gauge-head");
+    const left = h("span", null, `${viz.left_label || ""}`); left.appendChild(h("b", null, viz.left_value || ""));
+    const right = h("span", null, `${viz.right_label || ""}`); right.appendChild(h("b", null, viz.right_value || ""));
     head.append(left, right);
-    const track = document.createElement("div");
-    track.className = "gauge-track";
-    const fill = document.createElement("div");
-    fill.className = "gauge-fill";
-    track.appendChild(fill);
-    const note = document.createElement("div");
-    note.className = "gauge-note";
-    note.textContent = viz.note || "";
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        fill.style.width = `${Math.max(4, Math.min(100, Number(viz.fill_pct) || 0))}%`;
-      });
-    });
-    card.append(title, head, track, note);
+    const track = h("div", "gauge-track"); const fill = h("div", "gauge-fill"); track.appendChild(fill);
+    later(() => { fill.style.width = `${Math.max(4, Math.min(100, Number(viz.fill_pct) || 0))}%`; });
+    card.append(h("div", "viz-title", viz.title || "Capacity"), head, track, h("div", "gauge-note", viz.note || ""));
     return { node: card, fullWidth: true };
   }
-
   return null;
 }
-
 function renderVisuals(visuals) {
   if (!visuals?.length) return null;
-  const stack = document.createElement("div");
-  stack.className = "viz-stack";
-  let row = null;
+  const stack = h("div", "viz-stack"); let row = null;
   for (const v of visuals) {
     const built = buildVisualElement(v);
     if (!built) continue;
-    if (built.fullWidth) {
-      row = null;
-      stack.appendChild(built.node);
-    } else {
-      if (!row) {
-        row = document.createElement("div");
-        row.className = "viz-row";
-        stack.appendChild(row);
-      }
-      row.appendChild(built.node);
-    }
+    if (built.fullWidth) { row = null; stack.appendChild(built.node); }
+    else { if (!row) { row = h("div", "viz-row"); stack.appendChild(row); } row.appendChild(built.node); }
   }
   return stack.children.length ? stack : null;
 }
-
-function appendUserBubble(question) {
-  document.getElementById("chat-welcome")?.remove();
-  const log = document.getElementById("chat-log");
-  const msg = document.createElement("div");
-  msg.className = "msg-user";
-  msg.textContent = question;
-  log.appendChild(msg);
-  log.scrollTop = log.scrollHeight;
+function scrollLog() { const log = $("chat-log"); log.scrollTop = log.scrollHeight; }
+function botShell() {
+  const wrap = h("div", "msg-bot");
+  const av = h("div", "msg-avatar"); av.innerHTML = icon("tree", 14);
+  const body = h("div", "msg-body");
+  wrap.append(av, body);
+  return [wrap, body];
 }
-
-function appendThinkingBubble() {
-  const log = document.getElementById("chat-log");
-  const card = document.createElement("div");
-  card.className = "msg-bot";
-  const row = document.createElement("div");
-  row.className = "msg-thinking";
-  const engine = data.provider?.is_cloud ? data.provider.display_name : "Local SLM";
-  row.innerHTML = `<span class="thinking-dots"><span></span><span></span><span></span></span><span></span>`;
-  row.children[1].textContent = `Analyzing your tracked Twin via ${engine}...`;
-  card.appendChild(row);
-  log.appendChild(card);
-  log.scrollTop = log.scrollHeight;
-  return card;
+function appendUserBubble(q) { $("chat-welcome")?.remove(); $("chat-log").appendChild(h("div", "msg-user", q)); scrollLog(); }
+function appendThinking() {
+  const [wrap, body] = botShell();
+  const t = h("div", "thinking"); t.innerHTML = '<span class="thinking-dots"><i></i><i></i><i></i></span><span></span>';
+  t.lastChild.textContent = `Analysing your Twin with ${data.provider?.is_cloud ? data.provider.display_name : "the local model"}…`;
+  body.appendChild(t); $("chat-log").appendChild(wrap); scrollLog();
+  return wrap;
 }
-
 function appendBotCard(reply) {
-  const log = document.getElementById("chat-log");
-  const isChatStyle = reply.style === "chat";
-  const card = document.createElement("div");
-  card.className = `msg-bot${isChatStyle ? " chat-style" : ""}`;
-
-  const meta = document.createElement("div");
-  meta.className = "msg-meta";
-  if (isChatStyle) {
-    const tag = document.createElement("span");
-    tag.className = `msg-tag${reply.is_cloud ? " msg-tag-cloud" : ""}`;
-    tag.textContent = reply.diagnosis || (reply.is_cloud ? (reply.backend || "Cloud LLM") : "Atoshi Twin");
-    const timing = document.createElement("span");
-    timing.textContent = `· ${reply.latency_ms ?? 0} ms`;
-    meta.append(tag, timing);
-  } else {
-    const lensTag = document.createElement("span");
-    lensTag.className = "msg-tag";
-    lensTag.textContent = reply.lens || "Twin Analysis";
-    meta.appendChild(lensTag);
-
-    if (reply.is_cloud) {
-      const cloudTag = document.createElement("span");
-      cloudTag.className = "msg-tag msg-tag-cloud";
-      cloudTag.textContent = reply.backend || "Cloud LLM";
-      meta.appendChild(cloudTag);
-    }
-    const diagSpan = document.createElement("span");
-    diagSpan.textContent = reply.diagnosis || "";
-    const statsSpan = document.createElement("span");
-    statsSpan.textContent = `· ${reply.confidence_pct ?? 0}% conf · ${reply.latency_ms ?? 0} ms`;
-    meta.append(diagSpan, statsSpan);
-  }
-  card.appendChild(meta);
-
-  const headline = document.createElement("div");
-  headline.className = "msg-headline";
-  appendBoldText(headline, reply.headline || "");
-  card.appendChild(headline);
-
-  if (reply.slm_note) {
-    const note = document.createElement("div");
-    note.className = "msg-note";
-    note.textContent = reply.slm_note;
-    card.appendChild(note);
-  }
-
-  const vizEl = renderVisuals(reply.visuals);
-  if (vizEl) card.appendChild(vizEl);
-
+  const [wrap, body] = botShell();
+  const meta = h("div", "msg-meta");
+  const isChat = reply.style === "chat";
+  const tagText = isChat ? (reply.diagnosis || (reply.is_cloud ? (reply.backend || "Cloud model") : "Atoshi Twin")) : (reply.lens || "Twin analysis");
+  meta.appendChild(h("span", "badge", tagText));
+  if (!isChat && reply.is_cloud) meta.appendChild(h("span", "badge badge-warm", reply.backend || "Cloud model"));
+  if (!isChat && reply.diagnosis) meta.appendChild(h("span", null, reply.diagnosis));
+  meta.appendChild(h("span", "num", isChat ? `${reply.latency_ms ?? 0} ms` : `· ${reply.confidence_pct ?? 0}% sure · ${reply.latency_ms ?? 0} ms`));
+  body.appendChild(meta);
+  const headline = h("div", "msg-headline"); appendBoldText(headline, reply.headline || ""); body.appendChild(headline);
+  if (reply.slm_note) body.appendChild(h("div", "msg-note", reply.slm_note));
+  const viz = renderVisuals(reply.visuals); if (viz) body.appendChild(viz);
   if (reply.evidence?.length) {
-    const evTitle = document.createElement("div");
-    evTitle.className = "msg-section-title";
-    evTitle.textContent = "Tracked Evidence";
-    const ul = document.createElement("ul");
-    ul.className = "msg-list";
-    for (const item of reply.evidence) {
-      const li = document.createElement("li");
-      li.textContent = item;
-      ul.appendChild(li);
-    }
-    card.append(evTitle, ul);
+    const ul = h("ul", "msg-list"); for (const e of reply.evidence) ul.appendChild(h("li", null, e));
+    body.append(h("div", "msg-section", "Evidence"), ul);
   }
-
   if (reply.actions?.length) {
-    const actTitle = document.createElement("div");
-    actTitle.className = "msg-section-title";
-    actTitle.textContent = "Actionable Next Moves";
-    const wrap = document.createElement("div");
-    wrap.className = "msg-actions";
-    reply.actions.forEach((act, idx) => {
-      const row = document.createElement("div");
-      row.className = "msg-action-item";
-      const num = document.createElement("span");
-      num.className = "msg-action-num";
-      num.textContent = `0${idx + 1}`;
-      const txt = document.createElement("span");
-      txt.textContent = act;
-      row.append(num, txt);
-      wrap.appendChild(row);
-    });
-    card.append(actTitle, wrap);
+    const list = h("div", "msg-actions");
+    reply.actions.forEach((a, i) => { const r = h("div", "msg-action"); r.append(h("span", "msg-action-n", String(i + 1).padStart(2, "0")), h("span", null, a)); list.appendChild(r); });
+    body.append(h("div", "msg-section", "Next moves"), list);
   }
-
   if (reply.follow_ups?.length) {
-    const fwrap = document.createElement("div");
-    fwrap.className = "followup-chips";
-    for (const q of reply.follow_ups) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.textContent = `↳ ${q}`;
-      btn.addEventListener("click", () => submitQuestion(q));
-      fwrap.appendChild(btn);
-    }
-    card.appendChild(fwrap);
+    const f = h("div", "followups");
+    for (const q of reply.follow_ups) { const b = h("button", null, q); b.type = "button"; b.addEventListener("click", () => submitQuestion(q)); f.appendChild(b); }
+    body.appendChild(f);
   }
-
-  log.appendChild(card);
-  log.scrollTop = log.scrollHeight;
+  $("chat-log").appendChild(wrap); scrollLog();
 }
-
-async function submitQuestion(rawQuestion) {
-  const question = rawQuestion.trim();
-  if (!question) return;
-  const input = document.getElementById("chat-input");
-  const sendBtn = document.getElementById("chat-send");
-  input.value = "";
+let sending = false;
+async function submitQuestion(raw) {
+  const question = String(raw || "").trim();
+  if (!question || sending) return;
+  sending = true;
+  const input = $("chat-input"), send = $("chat-send");
+  input.value = ""; autosize();
   appendUserBubble(question);
-  const thinking = appendThinkingBubble();
-
-  sendBtn.disabled = true;
-  sendBtn.textContent = "Analyzing...";
-  const historySnapshot = chatHistory.slice(-10);
+  const thinking = appendThinking();
+  send.disabled = true;
   try {
-    const reply = await apiPost("/api/chat", {
-      question,
-      view: current.view,
-      history: historySnapshot,
-    });
+    const reply = await apiPost("/api/chat", { question, view: current.view, history: chatHistory.slice(-10) });
     thinking.remove();
     appendBotCard(reply);
-    const summaryText = [reply.headline, reply.slm_note, ...(reply.actions || []).slice(0, 2)]
-      .filter(Boolean)
-      .join(" | ")
-      .replaceAll("**", "");
+    const summary = [reply.headline, reply.slm_note, ...(reply.actions || []).slice(0, 2)].filter(Boolean).join(" | ").replaceAll("**", "");
     chatHistory.push({ role: "user", content: question });
-    chatHistory.push({ role: "assistant", content: summaryText, lens: reply.lens || undefined });
+    chatHistory.push({ role: "assistant", content: summary, lens: reply.lens || undefined });
     if (chatHistory.length > 16) chatHistory = chatHistory.slice(-16);
     updateContextBadge();
   } catch (err) {
     thinking.remove();
-    appendBotCard({
-      lens: "Connection Notice",
-      diagnosis: "Request Failed",
-      confidence_pct: 0,
-      latency_ms: 0,
-      headline: err.message,
-      evidence: [
-        "If using a Cloud API key, verify your key & model under Settings → AI Analyst Engine (Test Connection), or switch back to Local SLM.",
-      ],
-      actions: [],
-    });
+    appendBotCard({ lens: "Couldn't answer", confidence_pct: 0, latency_ms: 0, headline: err.message,
+      evidence: ["Using a cloud key? Check it under Settings → AI engine (Test connection), or switch back to the local model."], actions: [] });
   } finally {
-    sendBtn.disabled = false;
-    sendBtn.textContent = "Ask Twin";
-    input.focus();
+    sending = false; send.disabled = false; input.focus();
   }
 }
-
-document.getElementById("chat-form").addEventListener("submit", (e) => {
-  e.preventDefault();
-  submitQuestion(document.getElementById("chat-input").value);
+function autosize() { const t = $("chat-input"); t.style.height = "auto"; t.style.height = `${Math.min(140, t.scrollHeight)}px`; }
+$("chat-input").addEventListener("input", autosize);
+$("chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitQuestion($("chat-input").value); }
 });
+$("chat-form").addEventListener("submit", (e) => { e.preventDefault(); submitQuestion($("chat-input").value); });
+$("chat-clear").addEventListener("click", () => { chatHistory = []; updateContextBadge(); showWelcome(true); });
 
-document.getElementById("chat-clear").addEventListener("click", () => {
-  chatHistory = [];
-  updateContextBadge();
-  const log = document.getElementById("chat-log");
-  log.innerHTML = '<div class="chat-empty" id="chat-welcome"><strong>New conversation started.</strong> Pick a prompt above or ask anything about your tracked behaviour — follow-ups stay in context automatically.</div>';
-});
-
-for (const chip of document.querySelectorAll("#prompt-starters button")) {
-  chip.addEventListener("click", () => submitQuestion(chip.dataset.q));
-}
-
+/* ---------- Boot ---------- */
+hydrateIcons();
+for (const node of document.querySelectorAll("[data-legend]")) legendInto(node);
+showWelcome();
 render("now");
 updateContextBadge();
 </script>

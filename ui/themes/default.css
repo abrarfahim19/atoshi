@@ -1,27 +1,34 @@
 /* Atoshi default theme. A theme is only these variables; copy this file to
-   your Atoshi data folder as theme.css to make your own. */
+   your Atoshi data folder as theme.css to make your own.
+
+   Required: --font --mono --bg --panel --fg --muted --line --cool --warm --accent
+   Optional: --ok --danger (fall back to sensible defaults when missing). */
 :root {
-  --font: ui-sans-serif, -apple-system, "SF Pro Text", system-ui, sans-serif;
-  --mono: ui-monospace, "SF Mono", Menlo, monospace;
-  --bg: #f7f6f3;
-  --panel: #ffffff;
-  --fg: #1d1d1f;
-  --muted: #86868b;
-  --line: #e6e4df;
-  --cool: #b9c4cf;   /* little evidence yet */
-  --warm: #e8590c;   /* sure */
-  --accent: #1d1d1f;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --bg: #f5f4f1;      /* app canvas */
+  --panel: #ffffff;   /* cards, sidebar */
+  --fg: #18181b;      /* primary text */
+  --muted: #6b6b73;   /* secondary text, 4.6:1 on --bg */
+  --line: #e5e3de;    /* hairlines and borders */
+  --cool: #c2ccd8;    /* Tree heat: little evidence yet */
+  --warm: #e8590c;    /* Tree heat: sure */
+  --accent: #18181b;  /* primary actions, selected states */
+  --ok: #15803d;
+  --danger: #c2410c;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111113;
-    --panel: #19191c;
-    --fg: #ececee;
-    --muted: #8a8a91;
-    --line: #2a2a2f;
-    --cool: #3b4350;
-    --warm: #ff8a3d;
-    --accent: #ececee;
+    --bg: #0d0d0f;
+    --panel: #151518;
+    --fg: #ececef;
+    --muted: #93939b;
+    --line: #26262b;
+    --cool: #3b4554;
+    --warm: #ff7a2e;
+    --accent: #ececef;
+    --ok: #4ade80;
+    --danger: #fb923c;
   }
 }

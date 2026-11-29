@@ -6,11 +6,13 @@
   --bg: #070812;
   --panel: #0d1021;
   --fg: #d9faff;
-  --muted: #6c85a6;
+  --muted: #7590b3;
   --line: #1c2c4c;
   --cool: #154c79;   /* low confidence: deep cyber blue */
   --warm: #ff2a85;   /* high confidence: neon magenta */
   --accent: #00f0ff; /* neon cyan */
+  --ok: #00f0ff;
+  --danger: #ff2a85;
 }
 
 html, body {
@@ -21,60 +23,37 @@ html, body {
   background-size: 28px 28px;
 }
 
-h1 {
+.topbar { background: color-mix(in srgb, var(--bg) 80%, transparent); }
+.topbar h1, .brand-name {
   color: var(--accent);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   text-shadow: 0 0 14px rgba(0, 240, 255, 0.45);
 }
+.brand-mark, .chat-hero .ico { background: var(--accent); color: #05060d; box-shadow: 0 0 14px rgba(0, 240, 255, 0.45); }
+.card-head h2, .section-head h2 { color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase; font-size: 12px; }
 
-h2 {
-  color: var(--accent);
-  letter-spacing: 0.14em;
-}
-
-.panel {
+.card, .kpis, .summary-strip, .sidebar {
   border-color: rgba(0, 240, 255, 0.25);
   box-shadow: 0 0 24px rgba(0, 240, 255, 0.06), inset 0 0 18px rgba(255, 42, 133, 0.03);
 }
 
-.badge {
-  color: var(--accent);
-  border-color: rgba(0, 240, 255, 0.45);
-}
+.nav button.on { color: var(--accent); background: rgba(0, 240, 255, 0.08); box-shadow: inset 2px 0 0 var(--accent); }
 
-.bar .fill {
-  background: linear-gradient(90deg, var(--accent), var(--warm));
-  box-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
-}
-
-.toggle button.on, .nav-tabs button.on, .btn-primary, .switch.on, .provider-pills button.on {
+.chip.on, .seg button.on, .btn-primary, .msg-user {
   background: var(--accent);
   color: #05060d;
   border-color: var(--accent);
-  font-weight: 600;
   box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
 }
 
-.msg-user {
-  background: linear-gradient(135deg, rgba(0, 240, 255, 0.2), rgba(255, 42, 133, 0.22));
-  color: var(--fg);
-  border: 1px solid rgba(0, 240, 255, 0.45);
-}
+.bar-fill, .kpi-meter i, .vbar-fill { box-shadow: 0 0 8px rgba(0, 240, 255, 0.4); }
+.bar-row:first-child .bar-fill { background: linear-gradient(90deg, var(--accent), var(--warm)); }
+.switch.on { background: var(--accent); box-shadow: 0 0 10px rgba(0, 240, 255, 0.45); }
 
-.msg-tag {
-  border-color: rgba(0, 240, 255, 0.45);
-  color: var(--accent);
-}
+.tree-svg .link { filter: drop-shadow(0 0 3px rgba(255, 42, 133, 0.35)); }
+.tree-svg text { stroke: var(--panel); }
 
-.vbar-fill.tone-accent, .rhythm-seg.deep {
-  box-shadow: 0 0 8px rgba(0, 240, 255, 0.45);
-}
-
-.vbar-fill.tone-warm, .rhythm-seg.waste {
-  box-shadow: 0 0 8px rgba(255, 42, 133, 0.45);
-}
-
-.viz-card, .kpi-tile {
-  border-color: rgba(0, 240, 255, 0.22);
-}
+.rhythm-seg.deep { box-shadow: 0 0 8px rgba(0, 240, 255, 0.45); background: var(--accent); }
+.rhythm-seg.waste { box-shadow: 0 0 8px rgba(255, 42, 133, 0.45); }
+.badge-ok { color: var(--accent); }

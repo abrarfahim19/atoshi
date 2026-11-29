@@ -152,7 +152,7 @@ pub fn dispatch_api(method: &str, path: &str, body: &[u8]) -> (u16, Value) {
                 cfg.api_key = k.trim().to_string();
             }
             if let Some(m) = req.get("model").and_then(Value::as_str) {
-                cfg.model = m.trim().to_string();
+                cfg.model = cloud_chat::normalize_model(cfg.provider, m);
             }
             if let Some(u) = req.get("base_url").and_then(Value::as_str) {
                 cfg.base_url = u.trim().to_string();

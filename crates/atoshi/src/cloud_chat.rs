@@ -108,11 +108,12 @@ impl Default for ChatProviderConfig {
 }
 
 impl ChatProviderConfig {
-    pub fn effective_model(&self) -> &str {
-        if self.model.trim().is_empty() {
-            self.provider.default_model()
+    pub fn effective_model(&self) -> String {
+        let normalized = normalize_model(self.provider, &self.model);
+        if normalized.is_empty() {
+            self.provider.default_model().to_string()
         } else {
-            self.model.trim()
+            normalized
         }
     }
 
@@ -211,14 +212,47 @@ impl ChatProviderConfig {
             .and_then(Value::as_str)
             .and_then(|s| ChatProviderKind::parse(s).ok())
             .unwrap_or(ChatProviderKind::Local);
+        let raw_model = v.get("model").and_then(Value::as_str).unwrap_or_default();
         Self {
             provider,
-            api_key: v.get("api_key").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
-            model: v.get("model").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
+            api_key: clean_secret(v.get("api_key").and_then(Value::as_str).unwrap_or_default()),
+            model: normalize_model(provider, raw_model),
             base_url: v.get("base_url").and_then(Value::as_str).unwrap_or_default().trim().to_string(),
             risk_accepted: v.get("risk_accepted").and_then(Value::as_bool).unwrap_or(false),
         }
     }
+}
+
+/// Normalizes user-entered model names so macOS auto-capitalization (`Gemini-3.8-flash`)
+/// or pasted resource prefixes (`models/gemini-3.8-flash`) never break cloud API calls.
+pub fn normalize_model(provider: ChatProviderKind, raw: &str) -> String {
+    let trimmed = raw
+        .trim()
+        .trim_matches(|c| matches!(c, '"' | '\'' | '`'))
+        .trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    match provider {
+        ChatProviderKind::Gemini => {
+            let lower = trimmed.to_ascii_lowercase();
+            let stripped = lower
+                .strip_prefix("publishers/google/models/")
+                .or_else(|| lower.strip_prefix("models/"))
+                .unwrap_or(&lower);
+            stripped.trim().to_string()
+        }
+        ChatProviderKind::Claude | ChatProviderKind::OpenAI => trimmed.to_ascii_lowercase(),
+        ChatProviderKind::Local | ChatProviderKind::Custom => trimmed.to_string(),
+    }
+}
+
+fn clean_secret(raw: &str) -> String {
+    raw.trim()
+        .trim_matches(|c| matches!(c, '"' | '\'' | '`'))
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect()
 }
 
 pub fn mask_api_key(key: &str) -> String {
@@ -292,13 +326,15 @@ pub fn apply_update(req: &Value) -> Result<ChatProviderConfig, String> {
             cfg.provider = ChatProviderKind::Local;
         }
     } else if let Some(k) = req.get("api_key").and_then(Value::as_str) {
-        let trimmed = k.trim();
-        if !trimmed.is_empty() {
-            cfg.api_key = trimmed.to_string();
+        let cleaned = clean_secret(k);
+        if !cleaned.is_empty() {
+            cfg.api_key = cleaned;
         }
     }
     if let Some(m) = req.get("model").and_then(Value::as_str) {
-        cfg.model = m.trim().to_string();
+        cfg.model = normalize_model(cfg.provider, m);
+    } else {
+        cfg.model = normalize_model(cfg.provider, &cfg.model);
     }
     if let Some(u) = req.get("base_url").and_then(Value::as_str) {
         cfg.base_url = u.trim().to_string();
@@ -477,7 +513,7 @@ fn call_claude(
     question: &str,
 ) -> Result<String, String> {
     let url = format!("{}/v1/messages", cfg.effective_base_url());
-    let body = build_claude_body(cfg.effective_model(), system_prompt, history, question);
+    let body = build_claude_body(&cfg.effective_model(), system_prompt, history, question);
     let headers = vec![
         ("Content-Type".to_string(), "application/json".to_string()),
         ("x-api-key".to_string(), cfg.api_key.trim().to_string()),
@@ -536,7 +572,7 @@ fn call_openai_compat(
     } else {
         format!("{base}/chat/completions")
     };
-    let body = build_openai_body(cfg.effective_model(), system_prompt, history, question);
+    let body = build_openai_body(&cfg.effective_model(), system_prompt, history, question);
     let headers = vec![
         ("Content-Type".to_string(), "application/json".to_string()),
         ("Authorization".to_string(), format!("Bearer {}", cfg.api_key.trim())),
@@ -750,11 +786,11 @@ pub fn provider_cmd(args: &[String]) -> ExitCode {
             while i < args.len() {
                 match args[i].as_str() {
                     "--key" if i + 1 < args.len() => {
-                        cfg.api_key = args[i + 1].trim().to_string();
+                        cfg.api_key = clean_secret(&args[i + 1]);
                         i += 2;
                     }
                     "--model" if i + 1 < args.len() => {
-                        cfg.model = args[i + 1].trim().to_string();
+                        cfg.model = normalize_model(cfg.provider, &args[i + 1]);
                         i += 2;
                     }
                     "--url" if i + 1 < args.len() => {
@@ -856,5 +892,18 @@ mod tests {
         let o = build_openai_body("gpt-4o-mini", "SYS", &history, "How do I fix that?");
         assert_eq!(o["messages"].as_array().unwrap().len(), 4);
         assert_eq!(o["messages"][0]["role"], "system");
+    }
+
+    #[test]
+    fn normalizes_auto_capitalized_and_prefixed_model_names() {
+        assert_eq!(normalize_model(ChatProviderKind::Gemini, "Gemini-3.8-flash"), "gemini-3.8-flash");
+        assert_eq!(normalize_model(ChatProviderKind::Gemini, " models/Gemini-3.8-Flash "), "gemini-3.8-flash");
+        assert_eq!(
+            normalize_model(ChatProviderKind::Gemini, "publishers/google/models/gemini-3.8-flash"),
+            "gemini-3.8-flash"
+        );
+        assert_eq!(normalize_model(ChatProviderKind::Claude, " Claude-Sonnet-4-5 "), "claude-sonnet-4-5");
+        assert_eq!(normalize_model(ChatProviderKind::Custom, "Meta-Llama/Llama-3.3"), "Meta-Llama/Llama-3.3");
+        assert_eq!(clean_secret("  \"AQ.test\nkey\"  "), "AQ.testkey");
     }
 }
