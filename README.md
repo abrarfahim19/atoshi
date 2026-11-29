@@ -4,7 +4,7 @@
 
 **Your private, on-device Digital Twin for macOS — powered by a post-trained `378 MB` local Decision Model.**
 
-[![Version](https://img.shields.io/badge/release-v0.2.3-461edc)](https://github.com/abrarfahim19/atoshi/releases)
+[![Version](https://img.shields.io/badge/release-v0.2.4-461edc)](https://github.com/abrarfahim19/atoshi/releases)
 [![RAM](https://img.shields.io/badge/daemon_RAM-%E2%89%A4_15_MB-15803d)](#quickstart-macos)
 [![Models](https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-5_GGUF_Models-ffb000)](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf)
 [![License](https://img.shields.io/badge/license-MIT_%2F_Apache--2.0-blue)](#license)
@@ -107,3 +107,7 @@ claude mcp add atoshi -- "$PWD/target/release/atoshi" mcp
 ## License
 
 Dual-licensed under **MIT OR Apache-2.0**.
+
+<p align="center">
+  <img src="docs/assets/aikido-security-scan.png" alt="Aikido Security Scan — Atoshi Repository" width="960">
+</p>

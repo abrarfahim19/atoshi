@@ -1241,7 +1241,7 @@ function renderProviderSettings() {
   const tf = data.two_factor || {};
   const gateNote = $("provider-tfa-note");
   if (gateNote) {
-    gateNote.innerHTML = "";
+    gateNote.replaceChildren();
     if (tf.enrolled) {
       gateNote.append(document.createTextNode("SMS 2FA active ("), h("strong", "mono", tf.phone_masked || ""), document.createTextNode(") — switching to a cloud model asks for an SMS confirmation code."));
     } else {
@@ -1270,8 +1270,7 @@ function renderTwoFactorSettings() {
   const enrolled = Boolean(tf.enrolled);
   const badge = $("tfa-status-badge");
   badge.className = `badge ${enrolled ? "badge-ok" : "badge-warm"}`;
-  badge.innerHTML = "";
-  badge.append(h("span", "dot"), document.createTextNode(enrolled ? `Protected · ${tf.phone_masked}` : "Phone not set"));
+  badge.replaceChildren(h("span", "dot"), document.createTextNode(enrolled ? `Protected · ${tf.phone_masked}` : "Phone not set"));
 
   const showForm = !enrolled || tfaUi.changingNumber;
   $("tfa-enrolled-view").style.display = enrolled && !tfaUi.changingNumber ? "" : "none";
