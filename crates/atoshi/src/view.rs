@@ -238,6 +238,6 @@ mod tests {
     #[test]
     fn a_custom_theme_replaces_the_default() {
         let html = page(&[], &[], &[], ":root { --warm: hotpink; }", SystemTime::now());
-        assert!(html.contains("hotpink") && !html.contains("#e8590c"));
+        assert!(html.contains("hotpink") && !html.contains("#532de2"));
     }
 }
