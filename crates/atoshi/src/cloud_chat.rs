@@ -367,7 +367,7 @@ pub fn query_cloud(
     if !cfg.is_cloud_ready() {
         return Err("cloud provider is not enabled or missing API key / risk consent".into());
     }
-    let system_prompt = build_system_prompt(digest);
+    let system_prompt = build_system_prompt(digest, history);
     let raw_text = match cfg.provider {
         ChatProviderKind::Local => return Err("local provider cannot run cloud query".into()),
         ChatProviderKind::Gemini => call_gemini(cfg, &system_prompt, history, question, true)?,
@@ -398,18 +398,32 @@ pub fn test_connection(cfg: &ChatProviderConfig) -> Result<String, String> {
     Ok(format!("Connected to {} ({}) — {}", cfg.provider.display_name(), cfg.effective_model(), preview))
 }
 
-fn build_system_prompt(digest: &TwinDigest) -> String {
+fn build_system_prompt(digest: &TwinDigest, history: &[ChatTurn]) -> String {
     let dossier = digest.llm_context_block();
+    let user_index: Vec<String> = history
+        .iter()
+        .filter(|t| t.role == "user")
+        .enumerate()
+        .map(|(i, t)| format!("  Prompt #{}: \"{}\"", i + 1, t.content.replace('\n', " ")))
+        .collect();
+    let conv_index = if user_index.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nPRIOR USER PROMPTS IN THIS CHAT (exact order):\n{}\n",
+            user_index.join("\n")
+        )
+    };
     format!(
-        "You are Atoshi's direct, clear, non-bullshit personal behavioural analyst.\n\
+        "You are Atoshi's direct, attentive, non-bullshit personal behavioural analyst.\n\
          The user explicitly opted in to send their aggregated, privacy-scrubbed Twin summary below.\n\
          RULES:\n\
          1. Ground EVERY claim strictly in the TRACKED TWIN DATA below. Never invent, alter, or guess numbers.\n\
          2. Speak directly to the user ('you/your'). Be honest, insightful, concrete, and concise — zero corporate fluff.\n\
-         3. Maintain full continuity across the conversation history (answer follow-ups directly).\n\
+         3. Pay close attention to what the user actually said: if they follow up on a specific point (#1/#2), push back with a personal constraint, ask for a recap, or ask about an earlier prompt (e.g. 'what was my second prompt?'), answer THAT directly instead of repeating an old report.\n\
          4. Respond ONLY with a valid JSON object (no markdown outside JSON) with this exact shape:\n\
-         {{\"diagnosis\":\"3-6 word sharp label\",\"headline\":\"direct 1-2 sentence answer citing exact numbers\",\"takeaway\":\"1 punchy synthesis sentence\",\"evidence\":[\"short quantified fact 1\",\"fact 2\",\"fact 3\"],\"actions\":[\"concrete next move 1\",\"next move 2\"],\"follow_ups\":[\"short suggested follow-up question 1\",\"suggested follow-up 2\"]}}\n\n\
-         TRACKED TWIN DATA:\n{dossier}"
+         {{\"diagnosis\":\"3-6 word sharp label\",\"headline\":\"direct 1-2 sentence answer citing exact numbers\",\"takeaway\":\"1 punchy synthesis sentence (or empty string if casual chat)\",\"evidence\":[\"short quantified fact 1\",\"fact 2\"],\"actions\":[\"concrete next move 1\",\"next move 2\"],\"follow_ups\":[\"short suggested follow-up question 1\",\"suggested follow-up 2\"]}}\n\n\
+         TRACKED TWIN DATA:\n{dossier}{conv_index}"
     )
 }
 
@@ -470,7 +484,7 @@ fn build_gemini_body(system_prompt: &str, history: &[ChatTurn], question: &str, 
     let mut contents: Vec<Value> = history
         .iter()
         .rev()
-        .take(8)
+        .take(20)
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
@@ -541,7 +555,7 @@ fn build_claude_body(model: &str, system_prompt: &str, history: &[ChatTurn], que
     let mut messages: Vec<Value> = history
         .iter()
         .rev()
-        .take(8)
+        .take(20)
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
@@ -591,7 +605,7 @@ fn call_openai_compat(
 
 fn build_openai_body(model: &str, system_prompt: &str, history: &[ChatTurn], question: &str) -> Value {
     let mut messages = vec![json!({ "role": "system", "content": system_prompt })];
-    for turn in history.iter().rev().take(8).collect::<Vec<_>>().into_iter().rev() {
+    for turn in history.iter().rev().take(20).collect::<Vec<_>>().into_iter().rev() {
         let role = if turn.role == "assistant" { "assistant" } else { "user" };
         messages.push(json!({ "role": role, "content": turn.content }));
     }
@@ -877,8 +891,13 @@ mod tests {
     #[test]
     fn builds_multi_turn_payloads_for_gemini_claude_and_openai() {
         let history = vec![
-            ChatTurn { role: "user".into(), content: "Where do I waste time?".into(), lens: None },
-            ChatTurn { role: "assistant".into(), content: "You lose 3m on x.com.".into(), lens: Some("Time-Leak Audit".into()) },
+            ChatTurn { role: "user".into(), content: "Where do I waste time?".into(), ..ChatTurn::default() },
+            ChatTurn {
+                role: "assistant".into(),
+                content: "You lose 3m on x.com.".into(),
+                lens: Some("Time-Leak Audit".into()),
+                ..ChatTurn::default()
+            },
         ];
         let g = build_gemini_body("SYS", &history, "How do I fix that?", true);
         assert_eq!(g["contents"].as_array().unwrap().len(), 3);

@@ -8,7 +8,9 @@ use std::process::ExitCode;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
 
-use atoshi_core::insights::{ChatTurn, TwinDigest, analyze_question_with_history, route_question};
+use atoshi_core::insights::{
+    ChatTurn, TwinDigest, analyze_question_with_history, is_conversational_meta, route_question,
+};
 use atoshi_core::store::random_bytes;
 use atoshi_core::twin::View;
 use atoshi_core::x::XLog;
@@ -262,9 +264,20 @@ fn parse_history(val: Option<&Value>) -> Vec<ChatTurn> {
     let Some(arr) = val.and_then(Value::as_array) else {
         return Vec::new();
     };
+    let str_vec = |item: &Value, key: &str, max_items: usize| -> Vec<String> {
+        item.get(key)
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .take(max_items)
+            .filter_map(Value::as_str)
+            .map(|s| s.trim().chars().take(320).collect::<String>())
+            .filter(|s| !s.is_empty())
+            .collect()
+    };
     arr.iter()
         .rev()
-        .take(10)
+        .take(24)
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
@@ -279,7 +292,10 @@ fn parse_history(val: Option<&Value>) -> Vec<ChatTurn> {
             }
             let bounded: String = content.chars().take(1200).collect();
             let lens = item.get("lens").and_then(Value::as_str).map(|s| s.trim().to_string());
-            Some(ChatTurn { role, content: bounded, lens })
+            let diagnosis = item.get("diagnosis").and_then(Value::as_str).map(|s| s.trim().to_string());
+            let evidence = str_vec(item, "evidence", 6);
+            let actions = str_vec(item, "actions", 4);
+            Some(ChatTurn { role, content: bounded, lens, diagnosis, evidence, actions })
         })
         .collect()
 }
@@ -315,7 +331,8 @@ pub fn run_chat_query(question: &str, view_mode: View, history: &[ChatTurn]) -> 
     if provider_cfg.is_cloud_ready() && digest.total_attended_secs >= 5.0 {
         let lens = route_question(&decider, question);
         let reply = cloud_chat::query_cloud(&provider_cfg, &digest, question, history)?;
-        let visuals = digest.build_visuals(lens);
+        let meta_turn = is_conversational_meta(question, history);
+        let visuals = if meta_turn { Vec::new() } else { digest.build_visuals(lens) };
         let follow_ups = if reply.follow_ups.is_empty() {
             digest.suggest_follow_ups(lens)
         } else {
@@ -324,7 +341,7 @@ pub fn run_chat_query(question: &str, view_mode: View, history: &[ChatTurn]) -> 
         let latency_ms = started.elapsed().as_millis() as u64;
         return Ok(json!({
             "lens": lens.title(),
-            "style": if reply.evidence.is_empty() && reply.actions.is_empty() { "chat" } else { "report" },
+            "style": if meta_turn || (reply.evidence.is_empty() && reply.actions.is_empty()) { "chat" } else { "report" },
             "diagnosis": reply.diagnosis,
             "confidence_pct": (digest.confidence * 100.0).round() as u8,
             "headline": reply.headline,

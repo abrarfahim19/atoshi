@@ -383,13 +383,12 @@ kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line)
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 8h3.2M6.2 8c2 0 2-4.5 4.3-4.5H13M6.2 8c2 0 2 4.5 4.3 4.5H13M6.2 8H13"/><circle cx="3" cy="8" r="1.4" fill="currentColor" stroke="none"/></svg></div>
-      <div><div class="brand-name">Atoshi</div><div class="brand-sub">Your Twin, on this Mac</div></div>
+      <div><div class="brand-name">Atoshi</div><div class="brand-sub">Your Twin, on this Machine</div></div>
     </div>
     <nav class="nav" aria-label="Sections">
       <button type="button" data-page="overview" class="on"><span data-icon="overview"></span>Overview</button>
       <button type="button" data-page="chat"><span data-icon="chat"></span>Ask Twin</button>
       <button type="button" data-page="mirror"><span data-icon="mirror"></span>X Mirror</button>
-      <button type="button" data-page="ledger"><span data-icon="ledger"></span>Ledger<span class="count" id="nav-ledger-count"></span></button>
     </nav>
     <div class="nav-label">Configure</div>
     <nav class="nav" aria-label="Configuration">
@@ -440,11 +439,6 @@ kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line)
           <div class="card"><div class="card-head"><h2>Task intents</h2></div><div class="card-body"><div class="bars" id="intents"></div></div></div>
           <div class="card"><div class="card-head"><h2>Focus rhythm</h2></div><div class="card-body"><div class="stat-list" id="habits"></div></div></div>
         </div>
-
-        <div class="card">
-          <div class="card-head"><h2>Recent agent access</h2><span class="spacer"></span><button type="button" class="btn btn-ghost btn-sm" data-goto="ledger">View ledger <span data-icon="arrow"></span></button></div>
-          <div class="table-wrap" style="margin-top:12px" id="ledger-preview"></div>
-        </div>
       </div>
     </section>
 
@@ -454,7 +448,6 @@ kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line)
         <div class="card chat-card">
           <div class="chat-top">
             <span class="badge badge-ok" id="chat-engine-badge"><span class="dot"></span>Local SLM</span>
-            <span class="badge" id="chat-turns-badge">No context yet</span>
             <span class="spacer"></span>
             <button type="button" class="btn btn-ghost btn-sm" id="chat-clear"><span data-icon="plus"></span>New chat</button>
           </div>
@@ -497,17 +490,6 @@ kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line)
           <div class="legend" data-legend></div>
         </div>
         <div class="tree-scroll"><div id="mirror"></div></div>
-      </div>
-    </section>
-
-    <!-- Ledger -->
-    <section class="page" id="page-ledger">
-      <div class="stack">
-        <div class="summary-strip" id="ledger-summary"></div>
-        <div class="card">
-          <div class="card-head"><h2>Requests</h2><span class="hint">The 50 most recent things AI Agents asked your Twin for</span></div>
-          <div class="table-wrap" style="margin-top:12px" id="ledger"></div>
-        </div>
       </div>
     </section>
 
@@ -839,7 +821,6 @@ const PAGES = {
   overview: ["Overview", "How your attention is spent, and how sure your Twin is about it."],
   chat: ["Ask Twin", "Ask questions about your own history. Answers are grounded in your sealed Episodes."],
   mirror: ["X Mirror", "What your X feed shows about you, built from posts you actually viewed."],
-  ledger: ["Ledger", "Every request an AI Agent made through a Grant, and what it received."],
   settings: ["Settings", "Choose the AI engine and what Atoshi is allowed to track."],
 };
 let current = { page: "overview", view: "now", filter: "All", group: "categories" };
@@ -856,7 +837,7 @@ function setPage(page) {
   for (const b of document.querySelectorAll(".nav button")) b.classList.toggle("on", b.dataset.page === page);
   $("page-title").textContent = PAGES[page][0];
   $("page-sub").textContent = PAGES[page][1];
-  $("view-toggle").style.visibility = ["settings", "ledger"].includes(page) ? "hidden" : "";
+  $("view-toggle").style.visibility = page === "settings" ? "hidden" : "";
   window.scrollTo({ top: 0 });
   if (page === "chat") setTimeout(() => $("chat-input").focus(), 50);
 }
@@ -933,55 +914,6 @@ function renderTree() {
     chip.type = "button";
     chip.addEventListener("click", () => { current.filter = name; resetTree("tree"); renderTree(); });
     chips.appendChild(chip);
-  }
-}
-
-function ledgerTable(entries) {
-  const wrap = document.createElement("div");
-  if (!entries.length) {
-    wrap.appendChild(emptyState("No agent has asked yet", "When an AI Agent uses a Grant, the request and what it received appear here.", "shield"));
-    return wrap;
-  }
-  const table = h("table", "table");
-  table.innerHTML = "<thead><tr><th>Time</th><th>Agent</th><th>Requested</th><th style='text-align:right'>Status</th></tr></thead>";
-  const body = h("tbody");
-  for (const e of entries) {
-    const tr = h("tr");
-    tr.appendChild(h("td", "time", e.time));
-    const agent = h("td", "agent"); const cell = h("div", "agent-cell");
-    cell.append(h("span", "avatar", (e.agent || "?").replace(/[^a-z0-9]/gi, "").slice(0, 2) || "?"), h("span", null, e.agent));
-    agent.appendChild(cell); tr.appendChild(agent);
-    const what = h("td"); what.appendChild(h("div", null, e.what));
-    if (e.purpose) what.appendChild(h("div", "purpose", e.purpose));
-    tr.appendChild(what);
-    const st = h("td"); st.style.textAlign = "right";
-    const b = h("span", `badge ${e.answered ? "badge-ok" : ""}`); b.append(h("span", `dot${e.answered ? "" : " idle"}`), document.createTextNode(e.answered ? "Answered" : "Denied"));
-    st.appendChild(b); tr.appendChild(st);
-    body.appendChild(tr);
-  }
-  table.appendChild(body);
-  wrap.appendChild(table);
-  return wrap;
-}
-
-function renderLedger() {
-  const entries = data.ledger || [];
-  $("ledger").replaceChildren(ledgerTable(entries));
-  $("ledger-preview").replaceChildren(ledgerTable(entries.slice(0, 4)));
-  $("nav-ledger-count").textContent = entries.length ? String(entries.length) : "";
-  const answered = entries.filter((e) => e.answered).length;
-  const agents = new Set(entries.map((e) => e.agent)).size;
-  const strip = $("ledger-summary");
-  strip.innerHTML = "";
-  for (const [label, value, sub] of [
-    ["Requests", entries.length, "Most recent 50"],
-    ["Answered", answered, entries.length ? `${Math.round((answered / entries.length) * 100)}% of requests` : "—"],
-    ["Denied", entries.length - answered, "Declined at the consent prompt"],
-    ["Agents", agents, agents === 1 ? "One agent" : "Distinct agents"],
-  ]) {
-    const k = h("div", "kpi");
-    k.append(h("div", "kpi-label", label), h("div", "kpi-value", String(value)), h("div", "kpi-sub", sub));
-    strip.appendChild(k);
   }
 }
 
@@ -1206,7 +1138,6 @@ function render(view, opts = {}) {
   renderContext();
   renderEngine();
   renderSettings();
-  renderLedger();
 }
 for (const b of document.querySelectorAll("#view-toggle button")) b.addEventListener("click", () => render(b.dataset.view));
 $("tree-reset").addEventListener("click", () => { resetTree("tree"); renderTree(); });
@@ -1237,10 +1168,9 @@ function showWelcome(fresh = false) {
   hero.appendChild(grid);
   log.appendChild(hero);
 }
-function updateContextBadge() {
-  const turns = Math.floor(chatHistory.length / 2);
-  $("chat-turns-badge").textContent = turns ? `${turns} ${turns === 1 ? "turn" : "turns"} in context` : "No context yet";
-  $("chat-input").placeholder = turns ? "Ask a follow-up — e.g. “how do I fix #1?”" : "Ask about your time, focus or habits…";
+function updateComposerHint() {
+  const hasHistory = chatHistory.length > 0;
+  $("chat-input").placeholder = hasHistory ? "Ask a follow-up — e.g. “how do I do #1?” or “what was my 2nd prompt?”" : "Ask about your time, focus or habits…";
 }
 function animateCounter(node, target, suffix = "") {
   const end = Number(target);
@@ -1413,14 +1343,20 @@ async function submitQuestion(raw) {
   const thinking = appendThinking();
   send.disabled = true;
   try {
-    const reply = await apiPost("/api/chat", { question, view: current.view, history: chatHistory.slice(-10) });
+    const reply = await apiPost("/api/chat", { question, view: current.view, history: chatHistory.slice(-24) });
     thinking.remove();
     appendBotCard(reply);
-    const summary = [reply.headline, reply.slm_note, ...(reply.actions || []).slice(0, 2)].filter(Boolean).join(" | ").replaceAll("**", "");
     chatHistory.push({ role: "user", content: question });
-    chatHistory.push({ role: "assistant", content: summary, lens: reply.lens || undefined });
-    if (chatHistory.length > 16) chatHistory = chatHistory.slice(-16);
-    updateContextBadge();
+    chatHistory.push({
+      role: "assistant",
+      content: [reply.headline, reply.slm_note].filter(Boolean).join(" ").replaceAll("**", ""),
+      lens: reply.lens || undefined,
+      diagnosis: reply.diagnosis || undefined,
+      evidence: (reply.evidence || []).slice(0, 6),
+      actions: (reply.actions || []).slice(0, 4),
+    });
+    if (chatHistory.length > 24) chatHistory = chatHistory.slice(-24);
+    updateComposerHint();
   } catch (err) {
     thinking.remove();
     appendBotCard({ lens: "Couldn't answer", confidence_pct: 0, latency_ms: 0, headline: err.message,
@@ -1435,14 +1371,14 @@ $("chat-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submitQuestion($("chat-input").value); }
 });
 $("chat-form").addEventListener("submit", (e) => { e.preventDefault(); submitQuestion($("chat-input").value); });
-$("chat-clear").addEventListener("click", () => { chatHistory = []; updateContextBadge(); showWelcome(true); });
+$("chat-clear").addEventListener("click", () => { chatHistory = []; updateComposerHint(); showWelcome(true); });
 
 /* ---------- Boot ---------- */
 hydrateIcons();
 for (const node of document.querySelectorAll("[data-legend]")) legendInto(node);
 showWelcome();
 render("now");
-updateContextBadge();
+updateComposerHint();
 </script>
 </body>
 </html>
