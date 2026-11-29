@@ -41,13 +41,20 @@ thread_local! {
 
 /// Whether Atoshi may read window titles. With `prompt`, macOS asks the user once.
 pub fn accessibility_trusted(prompt: bool) -> bool {
+    check_ax_trust(prompt)
+}
+
+fn check_ax_trust(prompt: bool) -> bool {
     if !prompt {
+        // SAFETY: Passing `None` queries the current process's Accessibility trust without options.
         return unsafe { AXIsProcessTrustedWithOptions(None) };
     }
+    // SAFETY: `kCFBooleanTrue` and `kAXTrustedCheckOptionPrompt` are immutable CoreFoundation/HIServices globals.
     let (Some(yes), key) = (unsafe { kCFBooleanTrue }, unsafe { kAXTrustedCheckOptionPrompt }) else {
         return false;
     };
     let options = CFDictionary::from_slices(&[key], &[yes]);
+    // SAFETY: `options` is a valid CFDictionary containing `[kAXTrustedCheckOptionPrompt: kCFBooleanTrue]`.
     unsafe { AXIsProcessTrustedWithOptions(Some(options.as_opaque())) }
 }
 
@@ -123,6 +130,10 @@ fn running_app(notification: &NSNotification) -> Option<Retained<NSRunningApplic
 
 fn activated(app: &NSRunningApplication) {
     let pid = app.processIdentifier();
+    let Ok(pid_u32) = u32::try_from(pid) else { return };
+    if pid <= 0 {
+        return;
+    }
     let app_id = app.bundleIdentifier().map(|id| id.to_string()).unwrap_or_else(|| format!("pid:{pid}"));
     let app_name = app.localizedName().map(|name| name.to_string()).unwrap_or_else(|| app_id.clone());
     if atoshi_core::labels::is_system_idle_app(&app_id, &app_name) {
@@ -130,7 +141,7 @@ fn activated(app: &NSRunningApplication) {
         emit(SignalKind::Idle { seconds: 180 });
         return;
     }
-    emit(SignalKind::AppFocus { app_id, app_name, pid: pid as u32 });
+    emit(SignalKind::AppFocus { app_id, app_name, pid: pid_u32 });
     watch(pid);
     title_changed();
 }
@@ -161,6 +172,10 @@ fn watch(pid: i32) {
 }
 
 fn new_watch(pid: i32) -> Option<Watch> {
+    if pid <= 0 {
+        return None;
+    }
+    // SAFETY: `pid > 0` identifies a running macOS application; all returned CF pointers are checked for `AXError::Success` and non-null before `CFRetained::from_raw`.
     let app = unsafe { AXUIElement::new_application(pid) };
     let mut raw: *mut AXObserver = ptr::null_mut();
     let created = unsafe { AXObserver::create(pid, Some(on_ax_event), NonNull::from(&mut raw)) };

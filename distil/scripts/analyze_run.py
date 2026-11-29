@@ -10,8 +10,24 @@ import ast
 import collections
 import csv
 import json
+import os
 import re
 from pathlib import Path
+
+REPO_ROOT = os.path.realpath(Path(__file__).resolve().parents[2])
+
+
+def resolve_safe_run_dir(raw_dir: str) -> Path:
+    """Confines model output directories to inside the repository workspace."""
+    if ".." in Path(raw_dir).parts:
+        raise ValueError(f"Parent-directory traversal is not allowed: {raw_dir!r}")
+    resolved = os.path.realpath(raw_dir)
+    if os.path.commonpath([REPO_ROOT, resolved]) != REPO_ROOT:
+        raise ValueError(f"Output directory must reside within repository root ({REPO_ROOT}): {raw_dir!r}")
+    target = Path(resolved)
+    if not target.is_dir():
+        raise ValueError(f"Model output directory does not exist: {raw_dir!r}")
+    return target
 
 
 def parse_training_log(log_text: str) -> tuple[list[dict], list[dict]]:
@@ -196,7 +212,7 @@ def main() -> None:
     args = ap.parse_args()
 
     for d in args.output_dirs:
-        print(analyze_model_dir(Path(d), args.teacher_binary))
+        print(analyze_model_dir(resolve_safe_run_dir(d), args.teacher_binary))
 
 
 if __name__ == "__main__":

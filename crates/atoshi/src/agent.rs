@@ -52,7 +52,19 @@ pub fn behind(stream: &UnixStream) -> Option<Agent> {
 
 /// Whether a process is still running.
 pub fn alive(pid: u32) -> bool {
-    let result = unsafe { libc::kill(pid as libc::pid_t, 0) };
+    probe_process_alive(pid)
+}
+
+fn probe_process_alive(pid: u32) -> bool {
+    let Ok(raw_pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    if raw_pid <= 0 {
+        return false;
+    }
+    // SAFETY: `raw_pid` is strictly positive (`> 0`), so signal `0` probes only that single process
+    // (never `0` or `-1` process groups) without delivering a signal.
+    let result = unsafe { libc::kill(raw_pid, 0) };
     result == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
 }
 
@@ -83,29 +95,38 @@ fn peer_pid(stream: &UnixStream) -> Option<u32> {
     const SOL_LOCAL: libc::c_int = 0;
     const LOCAL_PEERPID: libc::c_int = 2;
     let mut pid: libc::pid_t = 0;
-    let mut length = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+    let expected = std::mem::size_of::<libc::pid_t>() as libc::socklen_t;
+    let mut length = expected;
+    // SAFETY: `stream` owns a valid open fd, and `pid` / `length` match `size_of::<pid_t>()`.
     let result = unsafe {
         libc::getsockopt(stream.as_raw_fd(), SOL_LOCAL, LOCAL_PEERPID, (&raw mut pid).cast(), &mut length)
     };
-    (result == 0 && pid > 0).then_some(pid as u32)
+    (result == 0 && length == expected && pid > 0).then(|| u32::try_from(pid).ok()).flatten()
 }
 
 #[cfg(target_os = "linux")]
 fn peer_pid(stream: &UnixStream) -> Option<u32> {
+    // SAFETY: `libc::ucred` is a plain-old-data C struct of three integers (`pid`, `uid`, `gid`).
     let mut credentials: libc::ucred = unsafe { std::mem::zeroed() };
-    let mut length = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let expected = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
+    let mut length = expected;
+    // SAFETY: `stream` owns a valid open fd, and `credentials` / `length` match `size_of::<ucred>()`.
     let result = unsafe {
         libc::getsockopt(stream.as_raw_fd(), libc::SOL_SOCKET, libc::SO_PEERCRED, (&raw mut credentials).cast(), &mut length)
     };
-    (result == 0 && credentials.pid > 0).then_some(credentials.pid as u32)
+    (result == 0 && length == expected && credentials.pid > 0)
+        .then(|| u32::try_from(credentials.pid).ok())
+        .flatten()
 }
 
 #[cfg(target_os = "macos")]
 fn parent_pid(pid: u32) -> Option<u32> {
+    let raw_pid = libc::c_int::try_from(pid).ok().filter(|&p| p > 0)?;
+    // SAFETY: `proc_bsdinfo` is a plain-old-data C struct filled by `proc_pidinfo`.
     let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
-    let read = unsafe { libc::proc_pidinfo(pid as libc::c_int, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
-    (read == size).then_some(info.pbi_ppid)
+    let read = unsafe { libc::proc_pidinfo(raw_pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (read == size && info.pbi_ppid > 0).then_some(info.pbi_ppid)
 }
 
 #[cfg(target_os = "linux")]
@@ -116,9 +137,13 @@ fn parent_pid(pid: u32) -> Option<u32> {
 
 #[cfg(target_os = "macos")]
 fn program_path(pid: u32) -> Option<String> {
+    let raw_pid = libc::c_int::try_from(pid).ok().filter(|&p| p > 0)?;
     let mut buffer = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
-    let length = unsafe { libc::proc_pidpath(pid as libc::c_int, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
-    (length > 0).then(|| String::from_utf8_lossy(&buffer[..length as usize]).into_owned())
+    let cap = u32::try_from(buffer.len()).ok()?;
+    // SAFETY: `buffer` has `cap` writable bytes matching `PROC_PIDPATHINFO_MAXSIZE`.
+    let length = unsafe { libc::proc_pidpath(raw_pid, buffer.as_mut_ptr().cast(), cap) };
+    let len = usize::try_from(length).ok().filter(|&n| n > 0 && n <= buffer.len())?;
+    Some(String::from_utf8_lossy(&buffer[..len]).into_owned())
 }
 
 #[cfg(target_os = "linux")]

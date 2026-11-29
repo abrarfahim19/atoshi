@@ -588,29 +588,32 @@ const NS = "http://www.w3.org/2000/svg";
 const MAX_CHILDREN = 7;
 const $ = (id) => document.getElementById(id);
 
-/* ---------- Icons (16px, stroke) ---------- */
-const ICONS = {
-  overview: '<rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/>',
-  chat: '<path d="M13.5 8a5.5 5.5 0 0 1-8.1 4.85L2.5 13.5l.65-2.9A5.5 5.5 0 1 1 13.5 8Z"/>',
-  mirror: '<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v11M2.5 8h11"/>',
-  ledger: '<path d="M8 1.8 2.8 4v3.6c0 3.1 2.2 5.6 5.2 6.6 3-1 5.2-3.5 5.2-6.6V4L8 1.8Z"/><path d="m5.8 8 1.5 1.5 2.9-3"/>',
-  settings: '<path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/>',
-  send: '<path d="M8 13V3M3.5 7.5 8 3l4.5 4.5"/>',
-  plus: '<path d="M8 3.5v9M3.5 8h9"/>',
-  info: '<circle cx="8" cy="8" r="5.8"/><path d="M8 7.3v3.4M8 5.2v.1"/>',
-  alert: '<path d="M7.1 2.6 1.9 11.8a1 1 0 0 0 .9 1.5h10.4a1 1 0 0 0 .9-1.5L8.9 2.6a1 1 0 0 0-1.8 0Z"/><path d="M8 6.3v3M8 11.2v.1"/>',
-  arrow: '<path d="M3.5 8h9M8.5 4l4 4-4 4"/>',
-  spark: '<path d="M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2"/>',
-  tree: '<path d="M3 8h3.2M6.2 8c2 0 2-4.5 4.3-4.5H13M6.2 8c2 0 2 4.5 4.3 4.5H13M6.2 8H13"/>',
-  shield: '<path d="M8 1.8 2.8 4v3.6c0 3.1 2.2 5.6 5.2 6.6 3-1 5.2-3.5 5.2-6.6V4L8 1.8Z"/>',
-  moon: '<path d="M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8Z"/>',
-  sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9"/>',
+/* ---------- Icons (16px, stroke, built via SVG DOM — zero innerHTML) ---------- */
+const ICON_SHAPES = {
+  overview: [["rect", { x: 2.5, y: 2.5, width: 4.5, height: 4.5, rx: 1 }], ["rect", { x: 9, y: 2.5, width: 4.5, height: 4.5, rx: 1 }], ["rect", { x: 2.5, y: 9, width: 4.5, height: 4.5, rx: 1 }], ["rect", { x: 9, y: 9, width: 4.5, height: 4.5, rx: 1 }]],
+  chat: [["path", { d: "M13.5 8a5.5 5.5 0 0 1-8.1 4.85L2.5 13.5l.65-2.9A5.5 5.5 0 1 1 13.5 8Z" }]],
+  mirror: [["circle", { cx: 8, cy: 8, r: 5.5 }], ["path", { d: "M8 2.5v11M2.5 8h11" }]],
+  ledger: [["path", { d: "M8 1.8 2.8 4v3.6c0 3.1 2.2 5.6 5.2 6.6 3-1 5.2-3.5 5.2-6.6V4L8 1.8Z" }], ["path", { d: "m5.8 8 1.5 1.5 2.9-3" }]],
+  settings: [["path", { d: "M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6" }], ["circle", { cx: 10, cy: 4.5, r: 1.5 }], ["circle", { cx: 6, cy: 11.5, r: 1.5 }]],
+  send: [["path", { d: "M8 13V3M3.5 7.5 8 3l4.5 4.5" }]],
+  plus: [["path", { d: "M8 3.5v9M3.5 8h9" }]],
+  info: [["circle", { cx: 8, cy: 8, r: 5.8 }], ["path", { d: "M8 7.3v3.4M8 5.2v.1" }]],
+  alert: [["path", { d: "M7.1 2.6 1.9 11.8a1 1 0 0 0 .9 1.5h10.4a1 1 0 0 0 .9-1.5L8.9 2.6a1 1 0 0 0-1.8 0Z" }], ["path", { d: "M8 6.3v3M8 11.2v.1" }]],
+  arrow: [["path", { d: "M3.5 8h9M8.5 4l4 4-4 4" }]],
+  spark: [["path", { d: "M8 2v3M8 11v3M2 8h3M11 8h3M4 4l2 2M10 10l2 2M12 4l-2 2M6 10l-2 2" }]],
+  tree: [["path", { d: "M3 8h3.2M6.2 8c2 0 2-4.5 4.3-4.5H13M6.2 8c2 0 2 4.5 4.3 4.5H13M6.2 8H13" }]],
+  shield: [["path", { d: "M8 1.8 2.8 4v3.6c0 3.1 2.2 5.6 5.2 6.6 3-1 5.2-3.5 5.2-6.6V4L8 1.8Z" }]],
+  moon: [["path", { d: "M13.2 9.6A5.5 5.5 0 0 1 6.4 2.8a5.5 5.5 0 1 0 6.8 6.8Z" }]],
+  sun: [["circle", { cx: 8, cy: 8, r: 2.8 }], ["path", { d: "M8 1.5v1.3M8 13.2v1.3M1.5 8h1.3M13.2 8h1.3M3.4 3.4l.9.9M11.7 11.7l.9.9M12.6 3.4l-.9.9M4.3 11.7l-.9.9" }]],
 };
-const icon = (name, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+function iconEl(name, size = 16) {
+  const svg = svgEl("svg", { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+  for (const [tag, attrs] of ICON_SHAPES[name] || []) svgEl(tag, attrs, svg);
+  return svg;
+}
 function hydrateIcons(root = document) {
   for (const slot of root.querySelectorAll("[data-icon]")) {
-    if (slot.dataset.done) continue;
-    slot.outerHTML = icon(slot.dataset.icon);
+    slot.replaceWith(iconEl(slot.dataset.icon));
   }
 }
 
@@ -651,12 +654,12 @@ function toast(message, kind = "ok") {
 }
 function emptyState(title, text, ico = "info") {
   const box = h("div", "empty-state");
-  const i = h("div", "ico"); i.innerHTML = icon(ico);
+  const i = h("div", "ico"); i.appendChild(iconEl(ico));
   box.append(i, h("h3", null, title), h("p", null, text));
   return box;
 }
 function legendInto(node) {
-  node.innerHTML = "";
+  node.replaceChildren();
   const heatItem = h("span", "legend-item");
   heatItem.append(h("span", null, "Tentative"));
   const scale = h("span", "legend-heat");
@@ -812,7 +815,7 @@ function drawTree(container, rawRoot, scale = "root") {
     tip.classList.add("show");
   }
   function fillTip(node) {
-    tip.innerHTML = "";
+    tip.replaceChildren();
     if (node.more) {
       tip.append(h("div", "tip-name", node.name), h("div", "tip-row", `Click to show all ${node.total} branches`));
       return;
@@ -903,7 +906,7 @@ window.addEventListener("scroll", () => $("topbar").classList.toggle("scrolled",
 /* ---------- Overview ---------- */
 function renderKpis() {
   const box = $("kpis");
-  box.innerHTML = "";
+  box.replaceChildren();
   const d = data.digest?.[current.view] || {};
   const twin = data.views[current.view];
   const split = (v) => { const m = String(v ?? "—").match(/^([\d.]+)\s*(.*)$/); return m ? [m[1], m[2]] : [String(v ?? "—"), ""]; };
@@ -935,7 +938,7 @@ function renderKpis() {
 }
 
 function bars(container, rows) {
-  container.innerHTML = "";
+  container.replaceChildren();
   if (!rows?.length) { container.appendChild(h("div", "muted", "No data in this window yet.")); return; }
   const max = Math.max(...rows.map((r) => r[1]), 1e-9);
   rows.slice(0, 7).forEach(([name, value]) => {
@@ -948,7 +951,7 @@ function bars(container, rows) {
 }
 
 function statRows(container, rows) {
-  container.innerHTML = "";
+  container.replaceChildren();
   for (const [k, v] of rows) {
     const r = h("div", "stat-row");
     r.append(h("span", null, k), h("span", null, String(v)));
@@ -1009,8 +1012,7 @@ function renderEngine() {
   $("backend").textContent = data.backend || "Offline · Model2Vec";
   const badge = $("chat-engine-badge");
   badge.className = `badge ${cloud ? "badge-warm" : "badge-ok"}`;
-  badge.innerHTML = "";
-  badge.append(h("span", "dot"), document.createTextNode(cloud ? `${p.display_name} · ${p.effective_model}` : "Local SLM · on-device"));
+  badge.replaceChildren(h("span", "dot"), document.createTextNode(cloud ? `${p.display_name} · ${p.effective_model}` : "Local SLM · on-device"));
 }
 
 /* ---------- Settings ---------- */
@@ -1060,8 +1062,7 @@ function renderProviderSettings() {
   if (!selectedProviderId) selectedProviderId = p.provider || "local";
   const active = $("provider-active-badge");
   active.className = `badge ${p.is_cloud ? "badge-warm" : "badge-ok"}`;
-  active.innerHTML = "";
-  active.append(h("span", "dot"), document.createTextNode(p.is_cloud ? `Active: ${p.display_name} (${p.effective_model})` : "Active: Local SLM"));
+  active.replaceChildren(h("span", "dot"), document.createTextNode(p.is_cloud ? `Active: ${p.display_name} (${p.effective_model})` : "Active: Local SLM"));
 
   const pills = $("provider-pills");
   pills.textContent = "";
@@ -1163,7 +1164,7 @@ async function updateSetting(payload) {
   try {
     const fresh = await apiPost("/api/settings", payload);
     applyFresh(fresh);
-    badge.className = "badge badge-ok"; badge.innerHTML = ""; badge.append(h("span", "dot"), document.createTextNode("Saved · live"));
+    badge.className = "badge badge-ok"; badge.replaceChildren(h("span", "dot"), document.createTextNode("Saved · live"));
   } catch (err) {
     badge.className = "badge badge-warm"; badge.textContent = "Not saved";
     toast(err.message, "err");
@@ -1207,9 +1208,9 @@ const STARTERS = [
 ];
 function showWelcome(fresh = false) {
   const log = $("chat-log");
-  log.innerHTML = "";
+  log.replaceChildren();
   const hero = h("div", "chat-hero"); hero.id = "chat-welcome";
-  const i = h("div", "ico"); i.innerHTML = icon("chat", 20);
+  const i = h("div", "ico"); i.appendChild(iconEl("chat", 20));
   hero.append(i, h("h3", null, fresh ? "New conversation" : "Ask your Twin"),
     h("p", null, "Direct answers with charts built from your real numbers. Follow-ups keep context. Runs on-device unless you connect your own key."));
   const grid = h("div", "starters");
@@ -1345,7 +1346,7 @@ function renderVisuals(visuals) {
 function scrollLog() { const log = $("chat-log"); log.scrollTop = log.scrollHeight; }
 function botShell() {
   const wrap = h("div", "msg-bot");
-  const av = h("div", "msg-avatar"); av.innerHTML = icon("tree", 14);
+  const av = h("div", "msg-avatar"); av.appendChild(iconEl("tree", 14));
   const body = h("div", "msg-body");
   wrap.append(av, body);
   return [wrap, body];
@@ -1353,8 +1354,10 @@ function botShell() {
 function appendUserBubble(q) { $("chat-welcome")?.remove(); $("chat-log").appendChild(h("div", "msg-user", q)); scrollLog(); }
 function appendThinking() {
   const [wrap, body] = botShell();
-  const t = h("div", "thinking"); t.innerHTML = '<span class="thinking-dots"><i></i><i></i><i></i></span><span></span>';
-  t.lastChild.textContent = `Analysing your Twin with ${data.provider?.is_cloud ? data.provider.display_name : "the local model"}…`;
+  const t = h("div", "thinking");
+  const dots = h("span", "thinking-dots");
+  dots.append(h("i"), h("i"), h("i"));
+  t.append(dots, h("span", null, `Analysing your Twin with ${data.provider?.is_cloud ? data.provider.display_name : "the local model"}…`));
   body.appendChild(t); $("chat-log").appendChild(wrap); scrollLog();
   return wrap;
 }

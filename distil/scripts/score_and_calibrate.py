@@ -11,17 +11,32 @@ Evaluates `distil/atoshi-decision/test.jsonl` across up to 3 backends on identic
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import math
 import os
 import re
 import statistics
 import time
-import urllib.error
-import urllib.request
+import urllib.parse
 from pathlib import Path
 
 LETTERS = "ABCDEFGHIJKLMNOP"
+ALLOWED_LOOPBACK_HOSTS = {"127.0.0.1": "127.0.0.1", "localhost": "localhost"}
+
+
+def parse_loopback_endpoint(base_url: str) -> tuple[str, int, str]:
+    parsed = urllib.parse.urlsplit(base_url.strip())
+    if parsed.scheme != "http" or parsed.hostname not in ALLOWED_LOOPBACK_HOSTS:
+        raise ValueError(f"Refusing non-loopback llama-server URL: {base_url!r}")
+    host = ALLOWED_LOOPBACK_HOSTS[parsed.hostname]
+    port = int(parsed.port or 8080)
+    if not (1 <= port <= 65535):
+        raise ValueError(f"Invalid loopback port: {port}")
+    prefix = parsed.path.rstrip("/")
+    if ".." in prefix or "?" in prefix or "#" in prefix:
+        raise ValueError(f"Invalid loopback path prefix: {prefix!r}")
+    return host, port, prefix
 
 
 def parse_semif_user_prompt(content: str) -> tuple[str, str, list[tuple[str, str]]]:
@@ -95,6 +110,7 @@ def naive_baseline_predict(evidence: str, criterion: str, options: list[tuple[st
 def llama_server_predict(
     base_url: str, system_prompt: str, user_prompt: str, options: list[tuple[str, str]]
 ) -> tuple[str, list[float], float]:
+    host, port, prefix = parse_loopback_endpoint(base_url)
     payload = json.dumps({
         "model": "local",
         "messages": [
@@ -107,15 +123,17 @@ def llama_server_predict(
         "top_logprobs": 16,
         "chat_template_kwargs": {"enable_thinking": False},
     }).encode("utf-8")
-    req = urllib.request.Request(
-        f"{base_url.rstrip('/')}/v1/chat/completions",
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
     t0 = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    conn = http.client.HTTPConnection(host, port, timeout=15)
+    try:
+        conn.request("POST", f"{prefix}/v1/chat/completions", body=payload, headers={"Content-Type": "application/json"})
+        resp = conn.getresponse()
+        raw_body = resp.read().decode("utf-8")
+        if resp.status != 200:
+            raise OSError(f"HTTP {resp.status}: {raw_body[:200]}")
+        data = json.loads(raw_body)
+    finally:
+        conn.close()
     dt_ms = (time.perf_counter() - t0) * 1000.0
 
     choice = data["choices"][0]
@@ -171,15 +189,22 @@ def gemini_decision_predict(
             }
         },
     }).encode("utf-8")
-    req = urllib.request.Request(
-        "https://generativelanguage.googleapis.com/v1beta/decisions",
-        data=payload,
-        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-        method="POST",
-    )
     t0 = time.perf_counter()
-    with urllib.request.urlopen(req, timeout=15) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    conn = http.client.HTTPSConnection("generativelanguage.googleapis.com", 443, timeout=15)
+    try:
+        conn.request(
+            "POST",
+            "/v1beta/decisions",
+            body=payload,
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        raw_body = resp.read().decode("utf-8")
+        if resp.status != 200:
+            raise RuntimeError(f"Gemini Decisions API HTTP {resp.status}: {raw_body[:200]}")
+        data = json.loads(raw_body)
+    finally:
+        conn.close()
     dt_ms = (time.perf_counter() - t0) * 1000.0
 
     ans = data["answers"]["atoshi_choice"]
@@ -263,7 +288,7 @@ def main() -> None:
                 cal_path.parent.mkdir(parents=True, exist_ok=True)
                 cal_path.write_text(json.dumps({"temperature": round(opt_t, 3), "ece": round(cal_ece, 4)}, indent=2) + "\n")
                 print(f"Saved fitted temperature T={opt_t:.2f} -> {cal_path}")
-        except urllib.error.URLError as exc:
+        except (OSError, http.client.HTTPException, ValueError) as exc:
             print(f"[info] Local llama-server not running at {args.llama_url} ({exc}); falling back to saved M4 run predictions.")
             args.skip_llama = True
 

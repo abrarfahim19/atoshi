@@ -10,6 +10,7 @@ after each quantization step.
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import math
 import os
@@ -21,7 +22,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 VENV_PY = ROOT / ".venv/bin/python"
@@ -111,8 +111,11 @@ def detect_fa_args(llama_bin: str) -> list[str]:
 
 
 def eval_gguf_on_llama(gguf_path: pathlib.Path, family: str, dataset_dir: pathlib.Path, port: int = 18092) -> dict:
+    checked_port = int(port)
+    if not (1024 <= checked_port <= 65535):
+        raise ValueError(f"Invalid loopback port: {checked_port}")
     llama_bin = shutil.which("llama-server") or "/opt/homebrew/bin/llama-server"
-    cmd = [llama_bin, "-m", str(gguf_path), *detect_fa_args(llama_bin), "--host", "127.0.0.1", "--port", str(port)]
+    cmd = [llama_bin, "-m", str(gguf_path), *detect_fa_args(llama_bin), "--host", "127.0.0.1", "--port", str(checked_port)]
     if family == "qwen3":
         cmd += ["--rope-freq-base", "1000000", "--jinja", "--chat-template-file", str(ROOT / "distil/scripts/qwen3_nothink.jinja")]
     elif family == "smollm2":
@@ -129,10 +132,14 @@ def eval_gguf_on_llama(gguf_path: pathlib.Path, family: str, dataset_dir: pathli
                 err = proc.stderr.read() if proc.stderr else ""
                 raise RuntimeError(f"llama-server crashed ({proc.returncode}): {err[-600:]}")
             try:
-                with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1.0) as resp:
-                    if resp.status == 200:
+                hconn = http.client.HTTPConnection("127.0.0.1", checked_port, timeout=1.0)
+                try:
+                    hconn.request("GET", "/health")
+                    if hconn.getresponse().status == 200:
                         ready = True
                         break
+                finally:
+                    hconn.close()
             except Exception:
                 time.sleep(0.1)
         if not ready:
@@ -158,15 +165,14 @@ def eval_gguf_on_llama(gguf_path: pathlib.Path, family: str, dataset_dir: pathli
                 "logprobs": True,
                 "top_logprobs": 16,
             }).encode("utf-8")
-            req = urllib.request.Request(
-                f"http://127.0.0.1:{port}/v1/chat/completions",
-                data=payload,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
             ts = time.perf_counter()
-            with urllib.request.urlopen(req, timeout=15) as resp:
+            conn = http.client.HTTPConnection("127.0.0.1", checked_port, timeout=15)
+            try:
+                conn.request("POST", "/v1/chat/completions", body=payload, headers={"Content-Type": "application/json"})
+                resp = conn.getresponse()
                 data = json.loads(resp.read().decode("utf-8"))
+            finally:
+                conn.close()
             dt = (time.perf_counter() - ts) * 1000.0
             if idx >= 2:  # exclude initial KV cache warmup from steady-state median
                 times.append(dt)

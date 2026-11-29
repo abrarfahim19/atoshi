@@ -13,10 +13,10 @@
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import random
-import urllib.request
 from pathlib import Path
 
 LETTERS = "ABCDEFGHIJKLMNOP"
@@ -59,7 +59,8 @@ def make_row(evidence: str, criterion: str, pairs: list[tuple[str, str]], target
         lines.append(f"{letter}: {desc}")
         if key == target_key:
             answer_letter = letter
-    assert answer_letter is not None, f"target {target_key} missing from options"
+    if answer_letter is None:
+        raise ValueError(f"target {target_key} missing from options")
     return {
         "messages": [
             {"role": "user", "content": "\n".join(lines)},
@@ -800,14 +801,21 @@ def augment_with_gemini(count: int, rng: random.Random) -> list[dict]:
         },
         "store": False,
     }).encode("utf-8")
-    req = urllib.request.Request(
-        "https://generativelanguage.googleapis.com/v1/interactions",
-        data=body,
-        headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-        method="POST",
-    )
-    with urllib.request.urlopen(req, timeout=30) as resp:
-        payload = json.loads(resp.read().decode("utf-8"))
+    conn = http.client.HTTPSConnection("generativelanguage.googleapis.com", 443, timeout=30)
+    try:
+        conn.request(
+            "POST",
+            "/v1/interactions",
+            body=body,
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        raw_body = resp.read().decode("utf-8")
+        if resp.status != 200:
+            raise RuntimeError(f"Gemini Interactions API HTTP {resp.status}: {raw_body[:200]}")
+        payload = json.loads(raw_body)
+    finally:
+        conn.close()
     texts = [
         c.get("text", "")
         for s in payload.get("steps", [])
@@ -846,7 +854,8 @@ def main() -> None:
 
     train_inputs = {r["messages"][0]["content"] for r in train_rows}
     test_inputs = {r["messages"][0]["content"] for r in test_rows}
-    assert train_inputs.isdisjoint(test_inputs), "train.jsonl and test.jsonl must never overlap!"
+    if not train_inputs.isdisjoint(test_inputs):
+        raise ValueError("train.jsonl and test.jsonl must never overlap!")
 
     write_jsonl(out_dir / "train.jsonl", train_rows)
     write_jsonl(out_dir / "test.jsonl", test_rows)

@@ -83,6 +83,14 @@ impl Store {
 
     /// Deletes one day, e.g. `2026-11-26`.
     pub fn delete_day(&self, date: &str) -> io::Result<()> {
+        let valid = date.len() == 10
+            && date.bytes().enumerate().all(|(i, b)| match i {
+                4 | 7 => b == b'-',
+                _ => b.is_ascii_digit(),
+            });
+        if !valid {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "date must be YYYY-MM-DD"));
+        }
         fs::remove_file(self.dir.join(format!("{date}.sealed")))
     }
 

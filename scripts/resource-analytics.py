@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import http.client
 import json
 import os
 import pathlib
@@ -25,8 +26,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.error
-import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -400,20 +399,26 @@ def measure_llama_server(bin_path: pathlib.Path, gguf_path: pathlib.Path, port: 
         "--port",
         str(port),
     ]
+    checked_port = int(port)
+    if not (1024 <= checked_port <= 65535):
+        return {"error": f"Invalid loopback port: {checked_port}"}
     t0 = time.perf_counter()
     proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     try:
-        health_url = f"http://127.0.0.1:{port}/health"
         ready_ms = None
         while time.perf_counter() - t0 < 30.0:
             if proc.poll() is not None:
                 err = proc.stderr.read() if proc.stderr else ""
                 return {"error": f"llama-server exited early ({proc.returncode}): {err[-400:]}"}
             try:
-                with urllib.request.urlopen(health_url, timeout=1.0) as resp:
-                    if resp.status == 200:
+                conn = http.client.HTTPConnection("127.0.0.1", checked_port, timeout=1.0)
+                try:
+                    conn.request("GET", "/health")
+                    if conn.getresponse().status == 200:
                         ready_ms = round((time.perf_counter() - t0) * 1000.0, 2)
                         break
+                finally:
+                    conn.close()
             except Exception:
                 time.sleep(0.1)
 
