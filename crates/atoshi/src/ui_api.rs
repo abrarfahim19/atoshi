@@ -18,7 +18,7 @@ use atoshi_core::Category;
 use serde_json::{Value, json};
 
 use crate::backends::{ActiveDecider, active_backend};
-use crate::{cloud_chat, data, key, paths, show, view};
+use crate::{cloud_chat, data, key, paths, show, two_factor, view};
 
 #[derive(Debug, Clone)]
 pub struct UiEndpoint {
@@ -208,9 +208,120 @@ pub fn dispatch_api(method: &str, path: &str, body: &[u8]) -> (u16, Value) {
             let Ok(req) = serde_json::from_slice::<Value>(body) else {
                 return (400, json!({"error": "invalid JSON body"}));
             };
-            match cloud_chat::apply_update(&req).and_then(|_| view::current_data_json()) {
+            let cfg = match cloud_chat::preview_update(&req) {
+                Ok(c) => c,
+                Err(err) => return (400, json!({"error": err})),
+            };
+            if cfg.provider.is_cloud() {
+                let tf_cfg = two_factor::load_config();
+                if !tf_cfg.is_enrolled() {
+                    return (
+                        412,
+                        json!({
+                            "code": "PHONE_REQUIRED",
+                            "error": "Add and verify your phone number with 2FA in Settings before switching to a cloud AI provider.",
+                        }),
+                    );
+                }
+                let token = req
+                    .get("verification_token")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                if !two_factor::consume_switch_token(token) {
+                    return (
+                        403,
+                        json!({
+                            "code": "TWO_FACTOR_REQUIRED",
+                            "phone_masked": tf_cfg.masked_phone(),
+                            "error": "SMS 2FA confirmation required before switching from Local SLM to a cloud AI provider.",
+                        }),
+                    );
+                }
+            }
+            match cloud_chat::save_config(&cfg).and_then(|_| view::current_data_json()) {
                 Ok(state) => (200, state),
                 Err(err) => (400, json!({"error": err})),
+            }
+        }
+        ("POST", "/api/2fa/credentials") => {
+            let Ok(req) = serde_json::from_slice::<Value>(body) else {
+                return (400, json!({"error": "invalid JSON body"}));
+            };
+            match two_factor::update_vonage_credentials(&req).and_then(|_| view::current_data_json()) {
+                Ok(state) => (200, state),
+                Err(err) => (400, json!({"error": err})),
+            }
+        }
+        ("POST", "/api/2fa/enroll/start") => {
+            let Ok(req) = serde_json::from_slice::<Value>(body) else {
+                return (400, json!({"error": "invalid JSON body"}));
+            };
+            let phone = req.get("phone").and_then(Value::as_str).unwrap_or_default();
+            match two_factor::start_enroll(phone, Some(&req)) {
+                Ok((challenge_id, phone_masked)) => (
+                    200,
+                    json!({
+                        "ok": true,
+                        "challenge_id": challenge_id,
+                        "phone_masked": phone_masked,
+                    }),
+                ),
+                Err(err) => (400, json!({ "ok": false, "error": err })),
+            }
+        }
+        ("POST", "/api/2fa/enroll/verify") => {
+            let Ok(req) = serde_json::from_slice::<Value>(body) else {
+                return (400, json!({"error": "invalid JSON body"}));
+            };
+            let challenge_id = req.get("challenge_id").and_then(Value::as_str).unwrap_or_default();
+            let code = req.get("code").and_then(Value::as_str).unwrap_or_default();
+            match two_factor::verify_enroll(challenge_id, code).and_then(|_| view::current_data_json()) {
+                Ok(state) => (200, state),
+                Err(err) => (400, json!({ "ok": false, "error": err })),
+            }
+        }
+        ("POST", "/api/2fa/remove") => match two_factor::remove_phone().and_then(|_| view::current_data_json()) {
+            Ok(state) => (200, state),
+            Err(err) => (400, json!({ "ok": false, "error": err })),
+        },
+        ("POST", "/api/2fa/switch/start") => {
+            let req = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+            let provider_name = req.get("provider_name").and_then(Value::as_str).unwrap_or_default();
+            match two_factor::start_cloud_switch(provider_name) {
+                Ok((challenge_id, phone_masked)) => (
+                    200,
+                    json!({
+                        "ok": true,
+                        "challenge_id": challenge_id,
+                        "phone_masked": phone_masked,
+                    }),
+                ),
+                Err(two_factor::SwitchStartError::PhoneRequired) => (
+                    412,
+                    json!({
+                        "ok": false,
+                        "code": "PHONE_REQUIRED",
+                        "error": "Add and verify your phone number with 2FA in Settings first.",
+                    }),
+                ),
+                Err(two_factor::SwitchStartError::Failed(err)) => (400, json!({ "ok": false, "error": err })),
+            }
+        }
+        ("POST", "/api/2fa/switch/verify") => {
+            let Ok(req) = serde_json::from_slice::<Value>(body) else {
+                return (400, json!({"error": "invalid JSON body"}));
+            };
+            let challenge_id = req.get("challenge_id").and_then(Value::as_str).unwrap_or_default();
+            let code = req.get("code").and_then(Value::as_str).unwrap_or_default();
+            match two_factor::verify_cloud_switch(challenge_id, code) {
+                Ok(verification_token) => (
+                    200,
+                    json!({
+                        "ok": true,
+                        "verification_token": verification_token,
+                    }),
+                ),
+                Err(err) => (400, json!({ "ok": false, "error": err })),
             }
         }
         ("POST", "/api/provider/test") => {
@@ -426,6 +537,7 @@ fn write_http_response(stream: &mut TcpStream, status: u16, content_type: &str, 
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
+        412 => "Precondition Failed",
         _ => "Internal Server Error",
     };
     let head = format!(
@@ -592,5 +704,53 @@ mod tests {
         assert_eq!(code_400, 400);
         let (code_empty, _) = dispatch_api("POST", "/api/chat", br#"{"question":"   "}"#);
         assert_eq!(code_empty, 400);
+    }
+
+    #[test]
+    fn switching_to_cloud_provider_requires_verified_phone_and_2fa_token() {
+        let tmp = std::env::temp_dir().join(format!(
+            "atoshi-2fa-gate-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+        // Safety: isolated test temp dir for ATOSHI_DATA_DIR.
+        unsafe {
+            std::env::set_var("ATOSHI_DATA_DIR", &tmp);
+        }
+
+        // 1. Without a verified phone number, switching to a cloud provider returns 412 PHONE_REQUIRED.
+        let cloud_req = br#"{"provider":"gemini","api_key":"AIza-test-key","risk_accepted":true}"#;
+        let (status, body) = dispatch_api("POST", "/api/provider", cloud_req);
+        assert_eq!(status, 412);
+        assert_eq!(body["code"], "PHONE_REQUIRED");
+
+        // 2. Starting cloud switch 2FA without a phone also returns 412 PHONE_REQUIRED.
+        let (sw_status, sw_body) = dispatch_api("POST", "/api/2fa/switch/start", br#"{"provider_name":"Google Gemini"}"#);
+        assert_eq!(sw_status, 412);
+        assert_eq!(sw_body["code"], "PHONE_REQUIRED");
+
+        // 3. Once a phone is saved, switching to cloud without a verification_token returns 403 TWO_FACTOR_REQUIRED
+        //    and includes only the masked phone (dots + last 3 digits).
+        two_factor::save_config(&two_factor::TwoFactorConfig {
+            phone_digits: "491701234567".into(),
+            vonage_api_key: String::new(),
+            vonage_api_secret: String::new(),
+            vonage_from: String::new(),
+        })
+        .unwrap();
+        let (status_403, body_403) = dispatch_api("POST", "/api/provider", cloud_req);
+        assert_eq!(status_403, 403);
+        assert_eq!(body_403["code"], "TWO_FACTOR_REQUIRED");
+        assert_eq!(body_403["phone_masked"], "•••••••••567");
+        assert!(!body_403.to_string().contains("491701234567"));
+
+        // 4. Switching back to Local SLM always works without 2FA.
+        let (local_status, _) = dispatch_api("POST", "/api/provider", br#"{"provider":"local"}"#);
+        assert_eq!(local_status, 200);
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

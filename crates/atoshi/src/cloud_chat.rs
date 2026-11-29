@@ -282,7 +282,7 @@ pub fn load_config() -> ChatProviderConfig {
         .unwrap_or_default()
 }
 
-pub fn save_config(cfg: &ChatProviderConfig) -> Result<(), String> {
+pub fn validate_config(cfg: &ChatProviderConfig) -> Result<(), String> {
     if cfg.provider.is_cloud() {
         if !cfg.risk_accepted {
             return Err(
@@ -297,6 +297,11 @@ pub fn save_config(cfg: &ChatProviderConfig) -> Result<(), String> {
             return Err("a base URL is required for Custom OpenAI-Compatible API".into());
         }
     }
+    Ok(())
+}
+
+pub fn save_config(cfg: &ChatProviderConfig) -> Result<(), String> {
+    validate_config(cfg)?;
     let path = config_path();
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("create data dir: {e}"))?;
@@ -313,9 +318,9 @@ pub fn save_config(cfg: &ChatProviderConfig) -> Result<(), String> {
     std::fs::rename(&tmp, &path).map_err(|e| format!("save provider config: {e}"))
 }
 
-/// Applies an incremental update payload from `POST /api/provider` while preserving
-/// an already-stored API key when `api_key` is omitted or empty (unless `clear_key: true`).
-pub fn apply_update(req: &Value) -> Result<ChatProviderConfig, String> {
+/// Computes the candidate `ChatProviderConfig` for a `POST /api/provider` payload
+/// without writing it to disk yet (so callers can enforce 2FA before persisting).
+pub fn preview_update(req: &Value) -> Result<ChatProviderConfig, String> {
     let mut cfg = load_config();
     if let Some(p) = req.get("provider").and_then(Value::as_str) {
         cfg.provider = ChatProviderKind::parse(p)?;
@@ -342,7 +347,7 @@ pub fn apply_update(req: &Value) -> Result<ChatProviderConfig, String> {
     if let Some(acc) = req.get("risk_accepted").and_then(Value::as_bool) {
         cfg.risk_accepted = acc;
     }
-    save_config(&cfg)?;
+    validate_config(&cfg)?;
     Ok(cfg)
 }
 
