@@ -454,7 +454,6 @@ kbd { font-family: var(--mono); font-size: 10.5px; border: 1px solid var(--line)
         <div class="card chat-card">
           <div class="chat-top">
             <span class="badge badge-ok" id="chat-engine-badge"><span class="dot"></span>Local SLM</span>
-            <span class="badge" id="chat-turns-badge">No context yet</span>
             <span class="spacer"></span>
             <button type="button" class="btn btn-ghost btn-sm" id="chat-clear"><span data-icon="plus"></span>New chat</button>
           </div>
@@ -1237,10 +1236,9 @@ function showWelcome(fresh = false) {
   hero.appendChild(grid);
   log.appendChild(hero);
 }
-function updateContextBadge() {
-  const turns = Math.floor(chatHistory.length / 2);
-  $("chat-turns-badge").textContent = turns ? `${turns} ${turns === 1 ? "turn" : "turns"} in context` : "No context yet";
-  $("chat-input").placeholder = turns ? "Ask a follow-up — e.g. “how do I fix #1?”" : "Ask about your time, focus or habits…";
+function updateComposerHint() {
+  const hasHistory = chatHistory.length > 0;
+  $("chat-input").placeholder = hasHistory ? "Ask a follow-up — e.g. “how do I do #1?” or “what was my 2nd prompt?”" : "Ask about your time, focus or habits…";
 }
 function animateCounter(node, target, suffix = "") {
   const end = Number(target);
@@ -1413,14 +1411,20 @@ async function submitQuestion(raw) {
   const thinking = appendThinking();
   send.disabled = true;
   try {
-    const reply = await apiPost("/api/chat", { question, view: current.view, history: chatHistory.slice(-10) });
+    const reply = await apiPost("/api/chat", { question, view: current.view, history: chatHistory.slice(-24) });
     thinking.remove();
     appendBotCard(reply);
-    const summary = [reply.headline, reply.slm_note, ...(reply.actions || []).slice(0, 2)].filter(Boolean).join(" | ").replaceAll("**", "");
     chatHistory.push({ role: "user", content: question });
-    chatHistory.push({ role: "assistant", content: summary, lens: reply.lens || undefined });
-    if (chatHistory.length > 16) chatHistory = chatHistory.slice(-16);
-    updateContextBadge();
+    chatHistory.push({
+      role: "assistant",
+      content: [reply.headline, reply.slm_note].filter(Boolean).join(" ").replaceAll("**", ""),
+      lens: reply.lens || undefined,
+      diagnosis: reply.diagnosis || undefined,
+      evidence: (reply.evidence || []).slice(0, 6),
+      actions: (reply.actions || []).slice(0, 4),
+    });
+    if (chatHistory.length > 24) chatHistory = chatHistory.slice(-24);
+    updateComposerHint();
   } catch (err) {
     thinking.remove();
     appendBotCard({ lens: "Couldn't answer", confidence_pct: 0, latency_ms: 0, headline: err.message,
@@ -1435,14 +1439,14 @@ $("chat-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submitQuestion($("chat-input").value); }
 });
 $("chat-form").addEventListener("submit", (e) => { e.preventDefault(); submitQuestion($("chat-input").value); });
-$("chat-clear").addEventListener("click", () => { chatHistory = []; updateContextBadge(); showWelcome(true); });
+$("chat-clear").addEventListener("click", () => { chatHistory = []; updateComposerHint(); showWelcome(true); });
 
 /* ---------- Boot ---------- */
 hydrateIcons();
 for (const node of document.querySelectorAll("[data-legend]")) legendInto(node);
 showWelcome();
 render("now");
-updateContextBadge();
+updateComposerHint();
 </script>
 </body>
 </html>

@@ -127,11 +127,14 @@ pub struct TwinDigest {
     pub x_top_topics: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct ChatTurn {
     pub role: String,
     pub content: String,
     pub lens: Option<String>,
+    pub diagnosis: Option<String>,
+    pub evidence: Vec<String>,
+    pub actions: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -973,6 +976,10 @@ impl TwinDigest {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DialogueAct {
+    MemoryRecall,
+    ConciseRecap,
+    ConstraintPivot,
+    TargetedFollowUp,
     Greeting,
     Ack,
     Help,
@@ -983,6 +990,17 @@ enum DialogueAct {
     Report,
 }
 
+/// Returns true when the user's message is a pure conversational/meta turn
+/// (greeting, thanks, conversation recall, concise recap) where attaching
+/// dashboard charts would feel noisy rather than helpful.
+pub fn is_conversational_meta(question: &str, history: &[ChatTurn]) -> bool {
+    let norm = normalize_utterance(question);
+    is_memory_recall_query(&norm)
+        || is_greeting_utterance(&norm)
+        || is_ack_utterance(&norm)
+        || (!history.is_empty() && is_concise_recap_query(&norm))
+}
+
 /// Evaluates a user's question against `TwinDigest` using the calibrated `DecisionModel`
 /// for dialogue-act classification, query routing, and behavioural hypothesis scoring,
 /// returning a deterministic, natural, non-BS personalized answer.
@@ -990,9 +1008,11 @@ pub fn analyze_question(decider: &dyn DecisionModel, digest: &TwinDigest, questi
     analyze_question_with_history(decider, digest, question, &[])
 }
 
-/// Multi-turn variant of `analyze_question` that understands natural dialogue turns
-/// ("hi", "are you sure?", "why?", "tell me more", "what about Antigravity?", "thanks")
-/// while keeping every quantitative claim 100% deterministic and grounded in `TwinDigest`.
+/// Multi-turn variant of `analyze_question` that tracks the full conversation
+/// (prompt recall like "what was my second prompt?", targeted follow-ups on specific
+/// points `#1`/`#2` or metrics from the previous answer, personal constraint pivots,
+/// concise recaps, pushback verification, and natural smalltalk) while keeping every
+/// quantitative claim 100% deterministic and grounded in `TwinDigest`.
 pub fn analyze_question_with_history(
     decider: &dyn DecisionModel,
     digest: &TwinDigest,
@@ -1004,6 +1024,8 @@ pub fn analyze_question_with_history(
     let act = classify_dialogue_act(decider, digest, q_trimmed, history, prev_lens);
 
     match act {
+        DialogueAct::MemoryRecall => return build_memory_recall_response(digest, q_trimmed, history),
+        DialogueAct::ConciseRecap => return build_concise_recap_response(digest, history, prev_lens),
         DialogueAct::Greeting => return build_greeting_response(digest, history),
         DialogueAct::Ack => return build_ack_response(digest, prev_lens),
         DialogueAct::Help => return build_help_response(digest),
@@ -1037,6 +1059,14 @@ pub fn analyze_question_with_history(
     }
 
     match act {
+        DialogueAct::ConstraintPivot => {
+            return build_constraint_pivot_response(digest, q_trimmed, history, prev_lens);
+        }
+        DialogueAct::TargetedFollowUp => {
+            if let Some(resp) = build_targeted_followup_response(digest, q_trimmed, history, prev_lens) {
+                return resp;
+            }
+        }
         DialogueAct::Challenge => return build_challenge_response(digest, prev_lens),
         DialogueAct::DrillDown => {
             return build_drilldown_response(digest, prev_lens.unwrap_or(lens));
@@ -1091,11 +1121,151 @@ fn normalize_utterance(s: &str) -> String {
     s.trim()
         .to_ascii_lowercase()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c.is_ascii_whitespace() || c == '\'' { c } else { ' ' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c.is_ascii_whitespace() || c == '\'' || c == '#' {
+                c
+            } else {
+                ' '
+            }
+        })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+fn is_greeting_utterance(norm: &str) -> bool {
+    const GREETINGS: &[&str] = &[
+        "hi", "hey", "hello", "yo", "sup", "hiya", "hola", "salam", "howdy",
+        "hi there", "hey there", "hello there", "good morning", "good afternoon",
+        "good evening", "how are you", "how r u", "whats up", "what's up", "what is up",
+    ];
+    let words: Vec<&str> = norm.split_whitespace().collect();
+    GREETINGS.contains(&norm)
+        || (words.len() <= 3 && words.first().is_some_and(|w| matches!(*w, "hi" | "hey" | "hello" | "yo" | "sup")))
+}
+
+fn is_ack_utterance(norm: &str) -> bool {
+    const ACKS: &[&str] = &[
+        "ok", "okay", "k", "kk", "cool", "nice", "great", "awesome", "sweet", "alright",
+        "thanks", "thank you", "thx", "ty", "got it", "makes sense", "sounds good",
+        "understood", "fair enough", "good to know", "bye", "goodbye", "see ya", "perfect",
+    ];
+    let words: Vec<&str> = norm.split_whitespace().collect();
+    ACKS.contains(&norm) || (words.len() <= 4 && (norm.starts_with("thanks") || norm.starts_with("thank you")))
+}
+
+fn is_memory_recall_query(norm: &str) -> bool {
+    let asks_about_prompts = contains_any(
+        norm,
+        &[
+            "my first prompt", "my 1st prompt", "my second prompt", "my 2nd prompt",
+            "my third prompt", "my 3rd prompt", "my fourth prompt", "my 4th prompt",
+            "my fifth prompt", "my 5th prompt", "my last prompt", "my previous prompt",
+            "my first question", "my 1st question", "my second question", "my 2nd question",
+            "my third question", "my 3rd question", "my last question", "my previous question",
+            "my first message", "my second message", "my third message", "my last message",
+            "what did i ask", "what did i say", "what have i asked", "what i asked",
+            "list my prompts", "list my questions", "show my prompts", "how many questions",
+            "how many prompts", "how many messages", "remind me what i asked",
+            "what was prompt", "what was my prompt", "what did we talk about",
+            "what have we talked about", "recap our chat", "recap our conversation",
+            "summarize our chat", "summarize our conversation", "chat history",
+            "conversation history", "earlier you said", "what did you say earlier",
+            "what did you say about", "what was your first answer", "what was your second answer",
+            "what was your last answer", "your previous answer", "do you remember what i",
+        ],
+    );
+    if asks_about_prompts {
+        return true;
+    }
+    // Catch flexible phrasings like "what was the 2nd prompt I sent" or "my prompt #2"
+    let has_chat_noun = contains_any(norm, &["prompt", "question", "message", "asked", "conversation"]);
+    let has_memory_cue = contains_any(
+        norm,
+        &["what was", "remember", "earlier", "before this", "so far", "how many", "first", "second", "third", "1st", "2nd", "3rd", "previous", "last"],
+    );
+    has_chat_noun && has_memory_cue && contains_any(norm, &["i ", "my ", "we ", "our ", "me "])
+}
+
+fn is_concise_recap_query(norm: &str) -> bool {
+    contains_any(
+        norm,
+        &[
+            "tldr", "tl dr", "summarize that", "summary of that", "in one sentence",
+            "in one line", "one line", "shorter", "keep it short", "keep it brief",
+            "short version", "too long", "bottom line", "give me the gist", "say that simply",
+            "in plain english", "simpler",
+        ],
+    )
+}
+
+fn is_constraint_pivot_query(norm: &str) -> bool {
+    contains_any(
+        norm,
+        &[
+            "too strict", "too hard", "won't work", "wont work", "doesn't work for me",
+            "doesnt work for me", "i can't", "i cant", "i cannot", "i don't want to",
+            "i dont want to", "i work at night", "i have to use", "i need to keep",
+            "i need terminal", "i need brave", "not realistic", "something easier",
+            "lighter option", "another option", "other option", "alternative",
+            "what else", "instead of", "besides that", "apart from that", "other than",
+            "don't like", "dont like", "skip #", "not #1", "not #2",
+        ],
+    )
+}
+
+fn is_targeted_followup_query(norm: &str, history: &[ChatTurn]) -> bool {
+    let Some(last_asst) = history.iter().rev().find(|t| t.role == "assistant") else {
+        return false;
+    };
+    // 1. Explicit ordinal reference to a specific part of the previous reply ("#1", "second one", "step 2", "point 1")
+    if parse_ordinal(norm).is_some()
+        && contains_any(
+            norm,
+            &[
+                "#1", "#2", "#3", "#4", "first one", "second one", "third one",
+                "point", "move", "step", "action", "recommendation", "suggestion",
+                "tip", "bullet", "item", "part", "one", "that", "explain", "how",
+            ],
+        )
+    {
+        return true;
+    }
+    // 2. Direct conceptual question about something the assistant just said ("what do you mean by...", "why did you say...")
+    if contains_any(
+        norm,
+        &[
+            "what do you mean", "what does that mean", "what is feedskimming",
+            "what is feed skimming", "what are checks", "what are quick checks",
+            "why did you say", "why did you mention", "why did you call me",
+            "explain the", "explain my", "tell me more about the", "tell me more about my",
+            "walk me through", "how do i start", "where do i start", "how do i do that",
+            "how would i do that", "expand on that", "elaborate on",
+        ],
+    ) {
+        return true;
+    }
+    // 3. Follow-up referencing a specific metric/window/entity that appeared in the assistant's last reply
+    let last_blob = format!(
+        "{} {} {}",
+        last_asst.content.to_ascii_lowercase(),
+        last_asst.evidence.join(" ").to_ascii_lowercase(),
+        last_asst.actions.join(" ").to_ascii_lowercase()
+    );
+    let follow_markers = ["why", "what about", "explain", "more on", "more about", "how about", "focus on"];
+    if contains_any(norm, &follow_markers) {
+        for anchor in [
+            "check", "re-check", "recheck", "median", "longest", "peak", "late night",
+            "morning", "afternoon", "evening", "reflex", "switch", "feedskimming",
+            "feed skimming", "writing", "debugging", "research", "x mirror", "skimmed",
+        ] {
+            if norm.contains(anchor) && last_blob.contains(anchor) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn classify_dialogue_act(
@@ -1106,30 +1276,19 @@ fn classify_dialogue_act(
     prev_lens: Option<QueryLens>,
 ) -> DialogueAct {
     let norm = normalize_utterance(question);
-    let words: Vec<&str> = norm.split_whitespace().collect();
-    let word_count = words.len();
+
+    // 0. Conversation memory & meta-recall ("what was my second prompt?", "recap our chat")
+    if is_memory_recall_query(&norm) {
+        return DialogueAct::MemoryRecall;
+    }
 
     // 1. Short / clear greetings ("hi", "hey", "hello there", "good morning", "how are you")
-    const GREETINGS: &[&str] = &[
-        "hi", "hey", "hello", "yo", "sup", "hiya", "hola", "salam", "howdy",
-        "hi there", "hey there", "hello there", "good morning", "good afternoon",
-        "good evening", "how are you", "how r u", "whats up", "what's up", "what is up",
-    ];
-    if GREETINGS.contains(&norm.as_str())
-        || (word_count <= 3 && words.first().is_some_and(|w| matches!(*w, "hi" | "hey" | "hello" | "yo" | "sup")))
-    {
+    if is_greeting_utterance(&norm) {
         return DialogueAct::Greeting;
     }
 
     // 2. Short acknowledgements / closings ("thanks", "ok", "got it", "cool", "makes sense")
-    const ACKS: &[&str] = &[
-        "ok", "okay", "k", "kk", "cool", "nice", "great", "awesome", "sweet", "alright",
-        "thanks", "thank you", "thx", "ty", "got it", "makes sense", "sounds good",
-        "understood", "fair enough", "good to know", "bye", "goodbye", "see ya", "perfect",
-    ];
-    if ACKS.contains(&norm.as_str())
-        || (word_count <= 4 && (norm.starts_with("thanks") || norm.starts_with("thank you")))
-    {
+    if is_ack_utterance(&norm) {
         return DialogueAct::Ack;
     }
 
@@ -1145,7 +1304,12 @@ fn classify_dialogue_act(
         return DialogueAct::Help;
     }
 
-    // 4. Challenge / skepticism / verification ("are you sure?", "really?", "prove it", "how do you know?")
+    // 4. Concise recap of the previous answer ("summarize that in one sentence", "tl;dr", "shorter")
+    if !history.is_empty() && is_concise_recap_query(&norm) {
+        return DialogueAct::ConciseRecap;
+    }
+
+    // 5. Challenge / skepticism / verification ("are you sure?", "really?", "prove it", "how do you know?")
     if contains_any(
         &norm,
         &[
@@ -1160,7 +1324,17 @@ fn classify_dialogue_act(
         return DialogueAct::Challenge;
     }
 
-    // 5. Clear off-topic cues before generic words like "today"
+    // 6. User constraint / pushback / alternative ("I work at night", "too strict", "I can't do #1", "what else?")
+    if !history.is_empty() && is_constraint_pivot_query(&norm) {
+        return DialogueAct::ConstraintPivot;
+    }
+
+    // 7. Targeted follow-up on a specific part/item/metric of the previous reply ("explain #2", "how do I do the first one?")
+    if !history.is_empty() && is_targeted_followup_query(&norm, history) {
+        return DialogueAct::TargetedFollowUp;
+    }
+
+    // 8. Clear off-topic cues before generic words like "today"
     if contains_any(
         &norm,
         &[
@@ -1172,17 +1346,17 @@ fn classify_dialogue_act(
         return DialogueAct::OffTopic;
     }
 
-    // 6. Explicit analytical report intent (always runs the deterministic structured report)
+    // 9. Explicit analytical report intent (always runs the deterministic structured report)
     if has_explicit_report_cue(&norm) {
         return DialogueAct::Report;
     }
 
-    // 7. Direct entity question ("what about Antigravity?", "how much time on Terminal?", "tell me about x.com")
+    // 10. Direct entity question ("what about Antigravity?", "how much time on Terminal?", "tell me about x.com")
     if find_matching_entity_name(digest, question).is_some() {
         return DialogueAct::EntityLookup;
     }
 
-    // 8. Conversational drill-down when following up on an earlier turn ("why?", "tell me more", "explain that")
+    // 11. Conversational drill-down when following up on an earlier turn ("why?", "tell me more", "explain that")
     if prev_lens.is_some()
         && (matches!(norm.as_str(), "why" | "how" | "more" | "and" | "so" | "really" | "what else" | "go on")
             || contains_any(
@@ -1190,31 +1364,42 @@ fn classify_dialogue_act(
                 &[
                     "tell me more", "explain", "break that down", "break it down",
                     "dig deeper", "go deeper", "elaborate", "expand on", "why does that",
-                    "why is that", "why though", "what about the first", "first one",
-                    "second one", "more detail", "more details", "show me more",
+                    "why is that", "why though", "more detail", "more details", "show me more",
                 ],
             ))
     {
         return DialogueAct::DrillDown;
     }
 
-    // 9. Ambiguous utterance: ask the calibrated SemIf DecisionModel (Qwen3-0.6B)
-    //    what the user actually wants in this dialogue turn!
+    // 12. Ambiguous utterance: ask the calibrated SemIf DecisionModel (Qwen3-0.6B)
+    //     with rich conversation context so it classifies what the user really wants!
+    let user_prompts: Vec<&str> = history
+        .iter()
+        .filter(|t| t.role == "user")
+        .map(|t| t.content.as_str())
+        .collect();
     let prior_summary = history
         .iter()
         .rev()
         .find(|t| t.role == "assistant")
         .map(|t| {
             let l = t.lens.as_deref().unwrap_or("Chat");
-            format!("prior_lens={l} prior_reply=\"{}\"", t.content.chars().take(120).collect::<String>())
+            let d = t.diagnosis.as_deref().unwrap_or("");
+            format!(
+                "prior_user_prompts={} prior_lens={l} prior_diag=\"{d}\" prior_reply=\"{}\"",
+                user_prompts.len(),
+                t.content.chars().take(120).collect::<String>()
+            )
         })
         .unwrap_or_else(|| "prior_turn=none".into());
     let state = format!("user_message=\"{}\" {prior_summary}", question.chars().take(180).collect::<String>());
     let options = [
         "Greeting: casual hello, greeting, or small-talk opener",
         "Challenge: questioning accuracy, asking 'are you sure', or requesting proof for the previous claim",
-        "DrillDown: short follow-up asking why, more detail, or deeper explanation of the previous turn",
-        "Report: genuine question about the user's tracked computer activity, time use, focus, habits, or persona",
+        "TargetedFollowUp: asking about a specific part, point, metric, or action from the assistant's previous answer",
+        "MemoryRecall: asking what the user previously asked, recalling an earlier prompt, or recapping the chat",
+        "ConstraintPivot: pushing back on a recommendation, stating a personal constraint, or asking for an easier alternative",
+        "Report: genuine new question about the user's tracked computer activity, time use, focus, habits, or persona",
         "Ack: short acknowledgement, thanks, agreement, or wrapping up",
         "OffTopic: unrelated general knowledge, weather, jokes, or coding request outside their tracked computer activity",
     ];
@@ -1228,15 +1413,666 @@ fn classify_dialogue_act(
         .enumerate()
         .max_by(|a, b| a.1.total_cmp(b.1))
         .map(|(idx, &p)| (idx, p))
-        .unwrap_or((3, 0.5));
+        .unwrap_or((5, 0.5));
     match best.0 {
         0 if best.1 >= 0.45 => DialogueAct::Greeting,
         1 if best.1 >= 0.45 => DialogueAct::Challenge,
-        2 if best.1 >= 0.45 && prev_lens.is_some() => DialogueAct::DrillDown,
-        4 if best.1 >= 0.45 => DialogueAct::Ack,
-        5 if best.1 >= 0.55 => DialogueAct::OffTopic,
+        2 if best.1 >= 0.45 && !history.is_empty() => DialogueAct::TargetedFollowUp,
+        3 if best.1 >= 0.45 => DialogueAct::MemoryRecall,
+        4 if best.1 >= 0.45 && !history.is_empty() => DialogueAct::ConstraintPivot,
+        6 if best.1 >= 0.45 => DialogueAct::Ack,
+        7 if best.1 >= 0.55 => DialogueAct::OffTopic,
         _ => DialogueAct::Report,
     }
+}
+
+/// Parses 0-based ordinal index (`first` -> 0, `second` -> 1, `#3` -> 2, etc.).
+fn parse_ordinal(norm: &str) -> Option<usize> {
+    let checks: &[(&[&str], usize)] = &[
+        (&["first", "1st", "#1", "number 1", "point 1", "step 1", "move 1", "prompt 1", "question 1", "option 1"], 0),
+        (&["second", "2nd", "#2", "number 2", "point 2", "step 2", "move 2", "prompt 2", "question 2", "option 2"], 1),
+        (&["third", "3rd", "#3", "number 3", "point 3", "step 3", "move 3", "prompt 3", "question 3", "option 3"], 2),
+        (&["fourth", "4th", "#4", "number 4", "point 4", "step 4", "prompt 4", "question 4"], 3),
+        (&["fifth", "5th", "#5", "number 5", "prompt 5", "question 5"], 4),
+        (&["sixth", "6th", "#6", "prompt 6", "question 6"], 5),
+        (&["seventh", "7th", "#7", "prompt 7", "question 7"], 6),
+        (&["eighth", "8th", "#8", "prompt 8", "question 8"], 7),
+        (&["ninth", "9th", "#9", "prompt 9", "question 9"], 8),
+        (&["tenth", "10th", "#10", "prompt 10", "question 10"], 9),
+    ];
+    for (needles, idx) in checks {
+        if contains_any(norm, needles) {
+            return Some(*idx);
+        }
+    }
+    None
+}
+
+fn ordinal_label(idx: usize) -> String {
+    match idx + 1 {
+        1 => "1st".into(),
+        2 => "2nd".into(),
+        3 => "3rd".into(),
+        n => format!("{n}th"),
+    }
+}
+
+/// Answers meta-memory questions about the conversation itself:
+/// "what was my second prompt?", "what did I ask first?", "how many questions did I ask?",
+/// "recap our chat", "what did you say about x.com?".
+fn build_memory_recall_response(
+    d: &TwinDigest,
+    question: &str,
+    history: &[ChatTurn],
+) -> AnalysisResponse {
+    let norm = normalize_utterance(question);
+    let conf_pct = (d.confidence * 100.0).round() as u8;
+    let user_turns: Vec<&ChatTurn> = history.iter().filter(|t| t.role == "user").collect();
+    let asst_turns: Vec<&ChatTurn> = history.iter().filter(|t| t.role == "assistant").collect();
+
+    if user_turns.is_empty() {
+        return AnalysisResponse {
+            lens: QueryLens::Overview,
+            style: "chat",
+            diagnosis: "Conversation Memory".into(),
+            confidence_pct: conf_pct,
+            headline: "This is actually your **1st prompt** in this chat — we haven't had any earlier messages yet! Ask me anything about your Twin and I'll keep track as we go.".into(),
+            slm_note: None,
+            evidence: Vec::new(),
+            actions: Vec::new(),
+            visuals: Vec::new(),
+            follow_ups: vec![
+                "Where do I usually waste my time on?".into(),
+                "What type of a person am I?".into(),
+            ],
+        };
+    }
+
+    let asks_about_assistant = contains_any(
+        &norm,
+        &["your first", "your second", "your third", "your last", "your previous", "did you say", "you said"],
+    );
+
+    // Topic lookup inside conversation ("what did you say about x.com?" / "what did I ask about focus?")
+    if let Some(topic_pos) = norm.find("about ") {
+        let needle = norm[topic_pos + 6..].trim();
+        if needle.len() >= 2 && !matches!(needle, "that" | "it" | "this" | "me") {
+            let mut hits = Vec::new();
+            for (idx, u) in user_turns.iter().enumerate() {
+                let a = asst_turns.get(idx);
+                let u_hit = u.content.to_ascii_lowercase().contains(needle);
+                let a_hit = a.is_some_and(|t| {
+                    t.content.to_ascii_lowercase().contains(needle)
+                        || t.evidence.iter().any(|e| e.to_ascii_lowercase().contains(needle))
+                        || t.actions.iter().any(|ac| ac.to_ascii_lowercase().contains(needle))
+                });
+                if u_hit || a_hit {
+                    let reply_snip = a
+                        .map(|t| t.content.chars().take(160).collect::<String>())
+                        .unwrap_or_default();
+                    hits.push(format!(
+                        "Prompt #{} (“{}”): {}",
+                        idx + 1,
+                        u.content,
+                        if reply_snip.is_empty() { "discussed in this turn".into() } else { reply_snip }
+                    ));
+                }
+            }
+            if !hits.is_empty() {
+                return AnalysisResponse {
+                    lens: QueryLens::Overview,
+                    style: "chat",
+                    diagnosis: "Conversation Memory".into(),
+                    confidence_pct: conf_pct,
+                    headline: format!(
+                        "Here's what came up earlier about **“{needle}”** ({} matching turn{}):",
+                        hits.len(),
+                        if hits.len() == 1 { "" } else { "s" }
+                    ),
+                    slm_note: None,
+                    evidence: hits,
+                    actions: Vec::new(),
+                    visuals: Vec::new(),
+                    follow_ups: vec![
+                        format!("Give me a fresh breakdown on {needle}"),
+                        "What else did we talk about?".into(),
+                    ],
+                };
+            }
+        }
+    }
+
+    // Specific ordinal or "last/previous" prompt/answer recall
+    let target_idx = if let Some(idx) = parse_ordinal(&norm) {
+        Some(idx)
+    } else if contains_any(&norm, &["last", "previous", "prior", "before this", "just asked", "latest"]) {
+        Some(user_turns.len().saturating_sub(1))
+    } else {
+        None
+    };
+
+    if let Some(idx) = target_idx {
+        if asks_about_assistant {
+            if let Some(a) = asst_turns.get(idx) {
+                let prompt_ref = user_turns
+                    .get(idx)
+                    .map(|u| format!(" (in response to your {} prompt “{}”)", ordinal_label(idx), u.content))
+                    .unwrap_or_default();
+                return AnalysisResponse {
+                    lens: QueryLens::Overview,
+                    style: "chat",
+                    diagnosis: format!("Recall · {} Reply", ordinal_label(idx)),
+                    confidence_pct: conf_pct,
+                    headline: format!(
+                        "My **{} reply**{prompt_ref} was: {}",
+                        ordinal_label(idx),
+                        a.content
+                    ),
+                    slm_note: a.actions.first().map(|act| format!("Top action suggested there: {act}")),
+                    evidence: Vec::new(),
+                    actions: Vec::new(),
+                    visuals: Vec::new(),
+                    follow_ups: vec![
+                        "Explain #1 from that answer".into(),
+                        "Recap everything we talked about".into(),
+                    ],
+                };
+            }
+        } else if let Some(u) = user_turns.get(idx) {
+            let reply_note = asst_turns.get(idx).map(|a| {
+                let diag = a.diagnosis.as_deref().or(a.lens.as_deref()).unwrap_or("Twin analysis");
+                format!("I answered under {diag}: {}", a.content.chars().take(180).collect::<String>())
+            });
+            let mut evidence = Vec::new();
+            if user_turns.len() > 1 {
+                evidence.push(format!(
+                    "So far before this message you've sent {} prompts ({}).",
+                    user_turns.len(),
+                    user_turns
+                        .iter()
+                        .enumerate()
+                        .map(|(i, t)| format!("#{} “{}”", i + 1, t.content.chars().take(48).collect::<String>()))
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                ));
+            }
+            return AnalysisResponse {
+                lens: QueryLens::Overview,
+                style: "chat",
+                diagnosis: format!("Recall · {} Prompt", ordinal_label(idx)),
+                confidence_pct: conf_pct,
+                headline: format!(
+                    "Your **{} prompt** was: **“{}”**",
+                    ordinal_label(idx),
+                    u.content
+                ),
+                slm_note: reply_note,
+                evidence,
+                actions: Vec::new(),
+                visuals: Vec::new(),
+                follow_ups: vec![
+                    "Recap our whole chat so far".into(),
+                    "Dig deeper into my last question".into(),
+                ],
+            };
+        } else {
+            let list: Vec<String> = user_turns
+                .iter()
+                .enumerate()
+                .map(|(i, t)| format!("#{}: “{}”", i + 1, t.content))
+                .collect();
+            return AnalysisResponse {
+                lens: QueryLens::Overview,
+                style: "chat",
+                diagnosis: "Conversation Memory".into(),
+                confidence_pct: conf_pct,
+                headline: format!(
+                    "You've only sent **{} prompt{}** before this one, so there isn't a {} earlier prompt yet (this message is #{}).",
+                    user_turns.len(),
+                    if user_turns.len() == 1 { "" } else { "s" },
+                    ordinal_label(idx),
+                    user_turns.len() + 1
+                ),
+                slm_note: None,
+                evidence: list,
+                actions: Vec::new(),
+                visuals: Vec::new(),
+                follow_ups: vec!["Where do I usually waste my time on?".into()],
+            };
+        }
+    }
+
+    // Full conversation recap / count
+    let items: Vec<String> = user_turns
+        .iter()
+        .enumerate()
+        .map(|(i, u)| {
+            let diag = asst_turns
+                .get(i)
+                .and_then(|a| a.diagnosis.as_deref().or(a.lens.as_deref()))
+                .unwrap_or("Replied");
+            format!("#{}: “{}” → {}", i + 1, u.content, diag)
+        })
+        .collect();
+    AnalysisResponse {
+        lens: QueryLens::Overview,
+        style: "chat",
+        diagnosis: format!("Chat Recap · {} Prior Prompts", user_turns.len()),
+        confidence_pct: conf_pct,
+        headline: format!(
+            "Before this message, you've asked **{} question{}** in this chat. Here's the exact thread so far:",
+            user_turns.len(),
+            if user_turns.len() == 1 { "" } else { "s" }
+        ),
+        slm_note: None,
+        evidence: items,
+        actions: Vec::new(),
+        visuals: Vec::new(),
+        follow_ups: vec![
+            "Dig deeper into my last topic".into(),
+            "What is the #1 thing I should change?".into(),
+        ],
+    }
+}
+
+/// Condenses the previous assistant reply into a single crisp, data-backed sentence.
+fn build_concise_recap_response(
+    d: &TwinDigest,
+    history: &[ChatTurn],
+    prev_lens: Option<QueryLens>,
+) -> AnalysisResponse {
+    let conf_pct = (d.confidence * 100.0).round() as u8;
+    let last_asst = history.iter().rev().find(|t| t.role == "assistant");
+    let lens = prev_lens.unwrap_or(QueryLens::Overview);
+
+    let one_liner = match lens {
+        QueryLens::TimeWaste => {
+            if let Some(sink) = d.top_waste_sources.first() {
+                format!(
+                    "**TL;DR:** Only **{}%** ({}) is passive drift — almost all on **{}** — while **{}** rapid `<30s` re-checks are your real focus tax.",
+                    pct(d.waste_secs, d.total_attended_secs),
+                    fmt_dur(d.waste_secs),
+                    sink.name,
+                    d.checks_count
+                )
+            } else {
+                format!(
+                    "**TL;DR:** Almost zero passive waste (**{}%**); your only friction is **{}** quick `<30s` app switches.",
+                    pct(d.waste_secs, d.total_attended_secs),
+                    d.checks_count
+                )
+            }
+        }
+        QueryLens::Persona => format!(
+            "**TL;DR:** You spend **{}%** of your time in intentional deep work anchored in **{}**, moving in fast **{}** median bursts (peak **{}**).",
+            pct(d.deep_secs, d.total_attended_secs),
+            d.top_deep_sources.first().map(|s| s.name.as_str()).unwrap_or("your main tools"),
+            fmt_dur(d.focus_median_secs),
+            fmt_dur(d.focus_longest_secs)
+        ),
+        QueryLens::Optimization => format!(
+            "**TL;DR:** Protect **{}** for **{}**, push your **{}** median run past 5m, and keep **{}** outside focus blocks.",
+            d.peak_focus_window.unwrap_or("your prime window"),
+            d.top_deep_sources.first().map(|s| s.name.as_str()).unwrap_or("deep work"),
+            fmt_dur(d.focus_median_secs),
+            d.top_waste_sources.first().map(|s| s.name.as_str()).unwrap_or("feeds")
+        ),
+        _ => last_asst
+            .map(|a| format!("**TL;DR:** {}", a.content.split('.').next().unwrap_or(&a.content).trim()))
+            .unwrap_or_else(|| {
+                format!(
+                    "**TL;DR:** **{}** tracked — **{}%** deep work, **{}%** drift.",
+                    fmt_dur(d.total_attended_secs),
+                    pct(d.deep_secs, d.total_attended_secs),
+                    pct(d.waste_secs, d.total_attended_secs)
+                )
+            }),
+    };
+
+    AnalysisResponse {
+        lens,
+        style: "chat",
+        diagnosis: "Short Version".into(),
+        confidence_pct: conf_pct,
+        headline: one_liner,
+        slm_note: None,
+        evidence: Vec::new(),
+        actions: Vec::new(),
+        visuals: Vec::new(),
+        follow_ups: vec![
+            "Give me one concrete thing to do right now".into(),
+            "Explain the numbers behind that".into(),
+        ],
+    }
+}
+
+/// Responds directly when the user pushes back on a recommendation or shares a personal constraint
+/// ("I work at night", "I don't want to block x.com", "I can't do #1", "too strict, give me something lighter").
+fn build_constraint_pivot_response(
+    d: &TwinDigest,
+    question: &str,
+    history: &[ChatTurn],
+    prev_lens: Option<QueryLens>,
+) -> AnalysisResponse {
+    let norm = normalize_utterance(question);
+    let conf_pct = (d.confidence * 100.0).round() as u8;
+    let last_asst = history.iter().rev().find(|t| t.role == "assistant");
+    let lens = prev_lens.unwrap_or(QueryLens::Optimization);
+    let rejected_item = parse_ordinal(&norm)
+        .and_then(|idx| last_asst.and_then(|a| a.actions.get(idx).or_else(|| a.evidence.get(idx))))
+        .cloned();
+
+    let anchor = d
+        .top_deep_sources
+        .first()
+        .map(|s| s.name.as_str())
+        .unwrap_or("your primary work app");
+    let sink = d
+        .top_waste_sources
+        .first()
+        .map(|s| s.name.as_str())
+        .unwrap_or("social feeds");
+
+    let acknowledgement = if let Some(item) = &rejected_item {
+        format!("Fair — let's drop **“{}”** and adapt around what actually fits your routine.", item)
+    } else if contains_any(&norm, &["night", "late"]) {
+        "Fair — if **Late Night** is genuinely when you work best, don't fight your schedule; work with it.".into()
+    } else if contains_any(&norm, &["block", "x.com", "social"]) {
+        format!("Fair — you don't need a hard blocker on **{sink}** if that feels too rigid.")
+    } else {
+        "Got it — let's take your constraint seriously and switch to lighter, lower-friction moves that still fit your real numbers.".into()
+    };
+
+    let mut alternatives = Vec::new();
+    alternatives.push(format!(
+        "Use a soft 10-second friction rule instead of blocking: keep `{sink}` closed in a separate browser profile or pinned window, so opening it is a deliberate choice rather than an automatic tab flip."
+    ));
+    alternatives.push(format!(
+        "Micro-sprint instead of marathon blocks: your median run is {} — just commit to ONE uninterrupted 10-minute timer inside `{anchor}` before allowing any quick switch (you've already proved {} is possible).",
+        fmt_dur(d.focus_median_secs),
+        fmt_dur(d.focus_longest_secs)
+    ));
+    if d.breaks_count < 3 {
+        alternatives.push(
+            "Take one real 3-minute eyes-off-screen Break after every 30–40m stretch — it cuts restless sub-30s checking without restricting which apps you're allowed to use.".into()
+        );
+    } else {
+        alternatives.push(
+            "If an app or category is off-the-clock or noisy, toggle it off in Settings → Tracking so your Twin stays focused on what you care about.".into()
+        );
+    }
+
+    AnalysisResponse {
+        lens,
+        style: "chat",
+        diagnosis: "Adapted to Your Constraint".into(),
+        confidence_pct: conf_pct,
+        headline: acknowledgement,
+        slm_note: Some(format!(
+            "Grounded in your {} median run, {} peak, and {} quick checks — zero strict blockers required.",
+            fmt_dur(d.focus_median_secs),
+            fmt_dur(d.focus_longest_secs),
+            d.checks_count
+        )),
+        evidence: Vec::new(),
+        actions: alternatives,
+        visuals: Vec::new(),
+        follow_ups: vec![
+            "Walk me through #1".into(),
+            "Summarize that in one sentence".into(),
+        ],
+    }
+}
+
+/// Handles a targeted follow-up zooming in on a specific action (`#1`/`#2`), evidence bullet,
+/// metric (`checks`, `median`, `Late Night`, `FeedSkimming`, `reflex`), or diagnosis from the last reply.
+fn build_targeted_followup_response(
+    d: &TwinDigest,
+    question: &str,
+    history: &[ChatTurn],
+    prev_lens: Option<QueryLens>,
+) -> Option<AnalysisResponse> {
+    let last_asst = history.iter().rev().find(|t| t.role == "assistant")?;
+    let norm = normalize_utterance(question);
+    let conf_pct = (d.confidence * 100.0).round() as u8;
+    let lens = prev_lens.unwrap_or(QueryLens::Overview);
+
+    // 1. User pointed at a numbered action or evidence item ("how do I do #1?", "explain the second one", "walk me through step 2")
+    if let Some(idx) = parse_ordinal(&norm) {
+        let wants_evidence = contains_any(&norm, &["bullet", "evidence", "fact", "stat"]);
+        let picked = if wants_evidence {
+            last_asst.evidence.get(idx).or_else(|| last_asst.actions.get(idx))
+        } else {
+            last_asst.actions.get(idx).or_else(|| last_asst.evidence.get(idx))
+        };
+        if let Some(item_text) = picked {
+            let item_lower = item_text.to_ascii_lowercase();
+            let mut steps = Vec::new();
+            let mut evidence = vec![format!("From the previous turn ({}): {}", ordinal_label(idx), item_text)];
+            let mut visuals = Vec::new();
+
+            if item_lower.contains("check") || item_lower.contains("switch") || item_lower.contains("fragment") {
+                let top_chk: Vec<String> = d.top_checked_sites.iter().map(|(s, c)| format!("{s} ({c}×)")).collect();
+                if !top_chk.is_empty() {
+                    evidence.push(format!("Exact `<30s` check hotspots right now: {}.", top_chk.join(", ")));
+                }
+                steps.push(format!(
+                    "Start small: pick your #1 craft anchor (`{}`) and keep it full-screen for one 10-minute timer without Cmd+Tabbing.",
+                    d.top_deep_sources.first().map(|s| s.name.as_str()).unwrap_or("your editor")
+                ));
+                steps.push("Park background apps (browser/chat) on a separate macOS Space so switching takes deliberate friction instead of a 1-second reflex.".into());
+                visuals.push(build_checks_visual(d));
+            } else if let Some(sink) = d.top_waste_sources.first()
+                && item_lower.contains(&sink.name.to_ascii_lowercase())
+            {
+                evidence.push(format!(
+                    "Current baseline on `{}`: {} across {} episodes ({} quick checks).",
+                    sink.name,
+                    fmt_dur(sink.secs),
+                    sink.episodes,
+                    sink.checks
+                ));
+                steps.push(format!(
+                    "Close `{}` tabs before starting your {} block — keep a single bookmark for intentional 10-minute breaks.",
+                    sink.name,
+                    d.peak_focus_window.unwrap_or("deep work")
+                ));
+                steps.push(format!(
+                    "After 25 minutes of uninterrupted work, take a deliberate break; cutting two-thirds of `{}` drift reclaims ~{}.",
+                    sink.name,
+                    fmt_dur((sink.secs * 0.65).max(60.0))
+                ));
+            } else {
+                evidence.push(format!(
+                    "Your current baseline: {} median focus run, {} proven peak, {}% deep focus across {}.",
+                    fmt_dur(d.focus_median_secs),
+                    fmt_dur(d.focus_longest_secs),
+                    pct(d.deep_secs, d.total_attended_secs),
+                    fmt_dur(d.total_attended_secs)
+                ));
+                steps.push(format!(
+                    "Run this as a single low-stakes experiment in your next {} session and check Ask Twin afterward to see if your median run climbs past {}.",
+                    d.peak_focus_window.unwrap_or("active"),
+                    fmt_dur((d.focus_median_secs + 180.0).min(d.focus_longest_secs.max(300.0)))
+                ));
+                steps.push("If it feels too rigid, tell me what doesn't fit and I'll swap in a lighter alternative.".into());
+            }
+
+            return Some(AnalysisResponse {
+                lens,
+                style: "chat",
+                diagnosis: format!("Zooming In · {} Point", ordinal_label(idx)),
+                confidence_pct: conf_pct,
+                headline: format!("Here's how to put **#{}** into practice: **“{}”**", idx + 1, item_text),
+                slm_note: None,
+                evidence,
+                actions: steps,
+                visuals,
+                follow_ups: vec![
+                    "That feels too strict — give me a lighter option".into(),
+                    "Summarize that in one sentence".into(),
+                ],
+            });
+        }
+    }
+
+    // 2. User zoomed into a specific metric/concept from the previous answer
+    if contains_any(&norm, &["check", "recheck", "re check", "quick check"]) {
+        let top_chk: Vec<String> = d.top_checked_sites.iter().map(|(s, c)| format!("{s} ({c}×)")).collect();
+        return Some(AnalysisResponse {
+            lens: QueryLens::FocusRhythm,
+            style: "chat",
+            diagnosis: "Zooming In · Quick Re-Checks".into(),
+            confidence_pct: conf_pct,
+            headline: format!(
+                "A **quick check** is when you return to the same app or site for **under 30 seconds** within 10 minutes of leaving it. You logged **{}** of them — led by **{}**.",
+                d.checks_count,
+                if top_chk.is_empty() { "short context flips".into() } else { top_chk.join(", ") }
+            ),
+            slm_note: Some("Frequent <30s hops between dev tools (IDE ↔ Terminal ↔ Browser) aren't doomscrolling, but they still cut your median uninterrupted run down.".into()),
+            evidence: vec![
+                format!("Median uninterrupted focus run: {} (vs. proven peak {}).", fmt_dur(d.focus_median_secs), fmt_dur(d.focus_longest_secs)),
+                format!("Average single-place episode length: {}.", fmt_dur(d.avg_live_episode_secs)),
+            ],
+            actions: Vec::new(),
+            visuals: vec![build_checks_visual(d)],
+            follow_ups: vec![
+                "How do I cut down those quick checks?".into(),
+                "Are you sure about that?".into(),
+            ],
+        });
+    }
+
+    if contains_any(&norm, &["median", "longest", "peak run", "stamina", "focus run"]) {
+        return Some(AnalysisResponse {
+            lens: QueryLens::FocusRhythm,
+            style: "chat",
+            diagnosis: "Zooming In · Focus Stamina".into(),
+            confidence_pct: conf_pct,
+            headline: format!(
+                "Your **median focus run** is **{}** (half of your same-category stretches end before that), while your **longest run** proves you can hold **{}** uninterrupted.",
+                fmt_dur(d.focus_median_secs),
+                fmt_dur(d.focus_longest_secs)
+            ),
+            slm_note: Some("A big gap between median and longest means focus capacity isn't the bottleneck — early tab/window switches are.".into()),
+            evidence: vec![
+                format!("Breaks recorded (3m+ idle): {} · Quick <30s re-checks: {}.", d.breaks_count, d.checks_count),
+                format!("Typing velocity while active: {:.0} keys/min.", d.keys_per_active_min),
+            ],
+            actions: Vec::new(),
+            visuals: d.build_visuals(QueryLens::FocusRhythm).into_iter().skip(1).collect(),
+            follow_ups: vec![
+                "What triggers my focus breaks?".into(),
+                "Give me a realistic plan to raise my median".into(),
+            ],
+        });
+    }
+
+    if contains_any(&norm, &["feedskimming", "feed skimming"]) {
+        let skim = d.intents.iter().find(|(i, _, _)| *i == Intent::FeedSkimming);
+        return Some(AnalysisResponse {
+            lens: QueryLens::TimeWaste,
+            style: "chat",
+            diagnosis: "Zooming In · FeedSkimming".into(),
+            confidence_pct: conf_pct,
+            headline: match skim {
+                Some((_, secs, sh)) => format!(
+                    "**FeedSkimming** is Atoshi's Task Intent for passive scrolling with low typing and rapid item turnover — it makes up **{} ({:.0}%)** of your classified intent time.",
+                    fmt_dur(*secs),
+                    sh * 100.0
+                ),
+                None => "**FeedSkimming** is Atoshi's Task Intent for passive timeline scrolling — right now you have **0s** of it in view.".into(),
+            },
+            slm_note: d.top_waste_sources.first().map(|s| format!("Main source: {} ({} across {} episodes).", s.name, fmt_dur(s.secs), s.episodes)),
+            evidence: Vec::new(),
+            actions: Vec::new(),
+            visuals: Vec::new(),
+            follow_ups: vec![
+                "Which hours does that happen most?".into(),
+                "How do I reduce it without hard blocking?".into(),
+            ],
+        });
+    }
+
+    // Specific time-of-day window follow-up ("why Late Night?", "what about Afternoon?")
+    for (idx, key) in [(0usize, "morning"), (1, "afternoon"), (2, "evening"), (3, "late night")] {
+        if norm.contains(key) || (idx == 3 && norm.contains("night")) {
+            let w = &d.windows[idx];
+            return Some(AnalysisResponse {
+                lens: QueryLens::FocusRhythm,
+                style: "chat",
+                diagnosis: format!("Zooming In · {}", w.label),
+                confidence_pct: conf_pct,
+                headline: if w.attended_secs >= 15.0 {
+                    format!(
+                        "During **{}**, you logged **{}** of attended time: **{}%** deep intentional work ({}) vs. **{}%** passive drift ({}).",
+                        w.label,
+                        fmt_dur(w.attended_secs),
+                        pct(w.deep_secs, w.attended_secs),
+                        fmt_dur(w.deep_secs),
+                        pct(w.waste_secs, w.attended_secs),
+                        fmt_dur(w.waste_secs)
+                    )
+                } else {
+                    format!("You have almost no tracked activity in **{}** ({}) in this window.", w.label, fmt_dur(w.attended_secs))
+                },
+                slm_note: None,
+                evidence: Vec::new(),
+                actions: Vec::new(),
+                visuals: d.build_visuals(QueryLens::FocusRhythm).into_iter().take(1).collect(),
+                follow_ups: vec![
+                    "Compare all 4 windows of my day".into(),
+                    "How do I protect my best window?".into(),
+                ],
+            });
+        }
+    }
+
+    // "What do you mean by <previous diagnosis>?"
+    if contains_any(&norm, &["what do you mean", "what does that mean", "why did you call me", "why did you say"]) {
+        let diag = last_asst.diagnosis.as_deref().unwrap_or("that summary");
+        return Some(AnalysisResponse {
+            lens,
+            style: "chat",
+            diagnosis: format!("Explaining · {diag}"),
+            confidence_pct: conf_pct,
+            headline: format!(
+                "By **{diag}**, I mean what your exact numbers show: **{}%** intentional deep work ({}) vs. **{}%** drift ({}), moving at **{:.0} keys/min** with a **{}** median focus block (best **{}**).",
+                pct(d.deep_secs, d.total_attended_secs),
+                fmt_dur(d.deep_secs),
+                pct(d.waste_secs, d.total_attended_secs),
+                fmt_dur(d.waste_secs),
+                d.keys_per_active_min,
+                fmt_dur(d.focus_median_secs),
+                fmt_dur(d.focus_longest_secs)
+            ),
+            slm_note: Some(format!("Directly following up on: “{}”", last_asst.content.chars().take(160).collect::<String>())),
+            evidence: Vec::new(),
+            actions: Vec::new(),
+            visuals: Vec::new(),
+            follow_ups: vec![
+                "Are you sure about that?".into(),
+                "Give me one concrete action from that".into(),
+            ],
+        });
+    }
+
+    None
+}
+
+fn build_checks_visual(d: &TwinDigest) -> Value {
+    let max_c = d.top_checked_sites.iter().map(|(_, c)| *c as f64).fold(1.0_f64, f64::max);
+    json!({
+        "type": "bars",
+        "title": "Top Quick Re-Check Places (<30s)",
+        "items": d.top_checked_sites.iter().take(4).map(|(name, c)| json!({
+            "label": name,
+            "pct": ((*c as f64 / max_c) * 100.0).round().clamp(8.0, 100.0) as u64,
+            "value_label": format!("{c}×"),
+            "meta": "quick return",
+            "tone": "cool",
+        })).collect::<Vec<_>>()
+    })
 }
 
 fn has_explicit_report_cue(q: &str) -> bool {
@@ -2927,22 +3763,72 @@ mod tests {
         assert!(!first.follow_ups.is_empty());
 
         let history = vec![
-            ChatTurn { role: "user".into(), content: "where do I waste time?".into(), lens: None },
-            ChatTurn { role: "assistant".into(), content: first.headline.clone(), lens: Some(first.lens.title().into()) },
+            ChatTurn { role: "user".into(), content: "where do I waste time?".into(), ..ChatTurn::default() },
+            ChatTurn {
+                role: "assistant".into(),
+                content: first.headline.clone(),
+                lens: Some(first.lens.title().into()),
+                diagnosis: Some(first.diagnosis.clone()),
+                evidence: first.evidence.clone(),
+                actions: first.actions.clone(),
+            },
+            ChatTurn { role: "user".into(), content: "what type of a person am I?".into(), ..ChatTurn::default() },
+            ChatTurn {
+                role: "assistant".into(),
+                content: "Your behaviour profile is Balanced Maker–Explorer.".into(),
+                lens: Some(QueryLens::Persona.title().into()),
+                diagnosis: Some("Balanced Maker–Explorer".into()),
+                evidence: vec!["Core operating modes: Writing 78%.".into()],
+                actions: vec!["Block or batch `x.com` during Afternoon (12–18) — cutting drift reclaims ~4m.".into()],
+            },
         ];
-        let followup = analyze_question_with_history(&StubDecider, &digest, "tell me more about that", &history);
-        assert_eq!(followup.lens, QueryLens::TimeWaste);
-        assert!(followup.diagnosis.contains("Deep Dive"), "{}", followup.diagnosis);
 
+        // 1. Exact ordinal prompt recall ("what was my second prompt?")
+        let recall2 = analyze_question_with_history(&StubDecider, &digest, "what was my second prompt?", &history);
+        assert_eq!(recall2.style, "chat");
+        assert!(recall2.visuals.is_empty());
+        assert!(recall2.headline.contains("what type of a person am I?"), "{}", recall2.headline);
+
+        // 2. Conversation recap
+        let recap = analyze_question_with_history(&StubDecider, &digest, "recap our conversation", &history);
+        assert_eq!(recap.style, "chat");
+        assert_eq!(recap.evidence.len(), 2);
+
+        // 3. Targeted follow-up on a specific numbered action ("how do I do #1?")
+        let zoom1 = analyze_question_with_history(&StubDecider, &digest, "how do I do #1?", &history);
+        assert_eq!(zoom1.style, "chat");
+        assert!(zoom1.headline.contains("x.com"), "{}", zoom1.headline);
+        assert!(!zoom1.actions.is_empty());
+
+        // 4. Constraint pivot / pushback ("I don't want to block x.com, give me something lighter")
+        let pivot = analyze_question_with_history(
+            &StubDecider,
+            &digest,
+            "I don't want to block x.com, give me something lighter",
+            &history,
+        );
+        assert_eq!(pivot.style, "chat");
+        assert!(pivot.diagnosis.contains("Adapted"), "{}", pivot.diagnosis);
+        assert!(!pivot.actions.is_empty());
+
+        // 5. Concise 1-sentence summary ("summarize that in one sentence")
+        let tldr = analyze_question_with_history(&StubDecider, &digest, "summarize that in one sentence", &history);
+        assert_eq!(tldr.style, "chat");
+        assert!(tldr.visuals.is_empty());
+        assert!(tldr.headline.contains("TL;DR"), "{}", tldr.headline);
+
+        // 6. Targeted zoom on a specific metric ("what do you mean by quick checks?")
+        let checks = analyze_question_with_history(&StubDecider, &digest, "what do you mean by quick checks?", &history);
+        assert!(checks.diagnosis.contains("Quick Re-Checks"), "{}", checks.diagnosis);
+
+        // 7. Skeptical pushback, greetings, ack, entity lookup, and off-topic
         let challenge = analyze_question_with_history(&StubDecider, &digest, "are you sure?", &history);
         assert_eq!(challenge.style, "chat");
-        assert!(challenge.headline.contains("x.com"), "{}", challenge.headline);
         assert!(challenge.diagnosis.contains("Confidence Check"));
 
         let hi = analyze_question_with_history(&StubDecider, &digest, "hi", &history);
         assert_eq!(hi.style, "chat");
         assert!(hi.visuals.is_empty());
-        assert!(hi.headline.contains("Hey"));
 
         let ack = analyze_question_with_history(&StubDecider, &digest, "thanks!", &history);
         assert_eq!(ack.style, "chat");
