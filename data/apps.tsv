@@ -33,6 +33,44 @@ com.apple.TV	Entertainment	Watching
 com.spotify.client	Entertainment	
 com.figma.Desktop	Work	
 shell.zsh	Work	Coding
+Antigravity	Work	Coding
+com.google.antigravity	Work	Coding
+atoshi	Work	
+dev.atoshi	Work	
+Claude	AI	
+com.anthropic.claudefordesktop	AI	
+ChatGPT	AI	
+com.openai.chat	AI	
+LM Studio	AI	
+ai.elementlabs.lmstudio	AI	
+Docker Desktop	Work	Coding
+com.docker.docker	Work	Coding
+Activity Monitor	Work	
+com.apple.ActivityMonitor	Work	
+System Settings	Work	
+com.apple.systempreferences	Work	
+Finder	Work	
+com.apple.finder	Work	
+Preview	Reference	Reading
+com.apple.Preview	Reference	Reading
+Raycast	Work	
+com.raycast.macos	Work	
+Anki	Learning	Reading
+net.ankiweb.dtop	Learning	Reading
+Calibre	Learning	Reading
+Calibre E-book Viewer	Learning	Reading
+Blender	Work	
+org.blenderfoundation.blender	Work	
+OBS Studio	Entertainment	
+com.obsproject.obs-studio	Entertainment	
+IINA	Entertainment	Watching
+com.colliderli.iina	Entertainment	Watching
+VLC	Entertainment	Watching
+org.videolan.vlc	Entertainment	Watching
+Music	Entertainment	
+com.apple.Music	Entertainment	
+Steam	Entertainment	
+com.valvesoftware.steam	Entertainment	
 kitty	Work	Coding
 Alacritty	Work	Coding
 foot	Work	Coding

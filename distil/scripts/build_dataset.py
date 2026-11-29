@@ -33,19 +33,20 @@ INTENT_OPTIONS = [
 ]
 
 CATEGORY_OPTIONS = [
-    ("Work", "Work: software engineering, developer tools, productivity, cloud consoles, business tools"),
-    ("Learning", "Learning: tutorials, courses, educational lectures, academic papers, study material"),
+    ("Work", "Work: software engineering, IDEs, terminals, developer/design/productivity tools, cloud consoles, system utilities"),
+    ("Learning", "Learning: tutorials, courses, educational lectures, study/flashcard apps, academic papers"),
     ("Reference", "Reference: documentation, wikis, dictionaries, API specs, manuals"),
     ("News", "News: journalism, current events, tech/world news articles, newsletters"),
     ("Social", "Social: social networks, community forums, microblogging, creator feeds"),
-    ("Entertainment", "Entertainment: video streaming, music, games, sports, leisure media"),
+    ("Entertainment", "Entertainment: cinema, video/media players, music/audio apps, games, sports, leisure streams"),
     ("Shopping", "Shopping: e-commerce, product listings, marketplaces, hardware/software store"),
-    ("AI", "AI: AI assistants, model playgrounds, ML platforms, prompt tools"),
-    ("Unclassified", "Unclassified: generic login, local port, parked page, or unclear site purpose"),
+    ("AI", "AI: AI assistants, agentic coding/chat tools, model playgrounds, ML platforms"),
+    ("Unclassified", "Unclassified: OS lock screen, generic login, local port, captive portal, or unclear purpose"),
 ]
 
 INTENT_QUESTION = "What concrete task is the user performing in the final Episode given this sequence?"
 CATEGORY_QUESTION = "Which site Category best fits this unknown site?"
+APP_CATEGORY_QUESTION = "Which Category best fits this unknown desktop or CLI application?"
 
 
 def make_row(evidence: str, criterion: str, pairs: list[tuple[str, str]], target_key: str, rng: random.Random) -> dict:
@@ -162,6 +163,44 @@ def build_seed_rows(rng: random.Random) -> list[dict]:
                 ("clips", "30-second viral TikTok dance compilation"),
             ],
             "ramen",
+        ),
+        # Unknown Native App Category: AI-native IDE
+        (
+            "[Cursor-Nightly native 'backends.rs — atoshi' 310s keys=220 clicks=11 scroll=0% words=0] category=Unclassified content_type=Other",
+            APP_CATEGORY_QUESTION,
+            CATEGORY_OPTIONS,
+            "Work",
+        ),
+        # Unknown Native App Category: OS lock screen -> Unclassified
+        (
+            "[ScreenSaverEngine native '' 180s keys=0 clicks=0 scroll=0% words=0] category=Unclassified content_type=Other",
+            APP_CATEGORY_QUESTION,
+            CATEGORY_OPTIONS,
+            "Unclassified",
+        ),
+        # Personal Taste / Movie Inference ("Ask Your Twin")
+        (
+            "{topics: [Distributed Systems 38%, Science Fiction & Fantasy Films 24%, Electronic Music 18%, Philosophy 12%], formats: [Video 48%, Article 42%], task_intents: [DeepReading 45%, Debugging 35%], median_focus_min: 44, checks: 3, x_topics: [AI, Sci-Fi Cinema]}",
+            "User asks their Twin: 'What kind of movie should I watch tonight that genuinely fits my taste?'",
+            [
+                ("scifi", "Cerebral neo-noir sci-fi thriller with synthesizer score and philosophical AI themes (e.g. Blade Runner 2049 / Ex Machina)"),
+                ("romcom", "Lighthearted wedding-season romantic comedy set in Malibu"),
+                ("slapstick", "90-minute slapstick cartoon sequel for young kids"),
+                ("soap", "Daytime reality-show reunion special"),
+            ],
+            "scifi",
+        ),
+        # Personal Taste / Music & Rhythm Inference ("Ask Your Twin")
+        (
+            "{topics: [Programming Languages 46%, Jazz 24%, Architecture 18%], formats: [Docs 45%, Article 40%], task_intents: [Writing 45%, CodeReview 30%], median_focus_min: 52, checks: 2}",
+            "User asks their Twin: 'What album or audio vibe fits my late-evening 50-minute deep writing blocks?'",
+            [
+                ("jazz", "Cool modal acoustic jazz trio instrumental session (e.g. Bill Evans / Miles Davis Kind of Blue)"),
+                ("edm", "150 BPM festival hardstyle workout drops with MC vocals"),
+                ("talk", "Rapid-fire morning stock-market shouting panel"),
+                ("kids", "Nursery rhyme sing-along playlist"),
+            ],
+            "jazz",
         ),
     ]
     return [make_row(ev, crit, opts, target, rng) for ev, crit, opts, target in seeds]
@@ -444,6 +483,298 @@ def build_test_rows(rng: random.Random) -> list[dict]:
         ),
     ]
     for ev, crit, opts, target in ask_cases:
+        rows.append(make_row(ev, crit, opts, target, rng))
+
+    # 4. Unknown Native Desktop & CLI App Category (16 rows — zero-manual-work app classification)
+    unknown_app_cases = [
+        ("[Antigravity native 'decision.rs — hackBerlin' 295s keys=194 clicks=12 scroll=0% words=0] category=Unclassified content_type=Other", "Work"),
+        ("[Docker Desktop native 'Containers — postgres-dev (running)' 85s keys=4 clicks=9 scroll=0% words=0] category=Unclassified content_type=Other", "Work"),
+        ("[Activity Monitor native 'Activity Monitor — Memory (All Processes)' 65s keys=2 clicks=7 scroll=0% words=0] category=Unclassified content_type=Other", "Work"),
+        ("[Finder native 'hackBerlin — crates' 45s keys=6 clicks=11 scroll=0% words=0] category=Unclassified content_type=Other", "Work"),
+        ("[Blender native 'twin_tree_scene.blend — Geometry Nodes' 340s keys=92 clicks=64 scroll=0% words=0] category=Unclassified content_type=Other", "Work"),
+        ("[Anki native 'Spaced Repetition — Distributed Consensus Deck (34 due)' 260s keys=115 clicks=8 scroll=0% words=0] category=Unclassified content_type=Other", "Learning"),
+        ("[Calibre E-book Viewer native 'Designing Data-Intensive Applications — Ch. 9' 410s keys=14 clicks=5 scroll=0% words=0] category=Unclassified content_type=Other", "Learning"),
+        ("[Dash native 'Rust Standard Library — std::sync::mpsc' 70s keys=16 clicks=4 scroll=0% words=0] category=Unclassified content_type=Other", "Reference"),
+        ("[Dictionary native 'Oxford Dictionary of English — epistemic' 28s keys=9 clicks=2 scroll=0% words=0] category=Unclassified content_type=Other", "Reference"),
+        ("[NetNewsWire native 'Unread (18) — LWN.net & Ars Technica RSS' 190s keys=22 clicks=9 scroll=0% words=0] category=Unclassified content_type=Other", "News"),
+        ("[IINA native 'Arrival (2016) 2160p BluRay.mkv' 1200s keys=2 clicks=1 scroll=0% words=0] category=Unclassified content_type=Other", "Entertainment"),
+        ("[Ableton Live 12 native 'modular-ambient-sketch.als' 480s keys=85 clicks=74 scroll=0% words=0] category=Unclassified content_type=Other", "Entertainment"),
+        ("[Steam native 'Balatro — Deckbuilder Run' 900s keys=18 clicks=210 scroll=0% words=0] category=Unclassified content_type=Other", "Entertainment"),
+        ("[LM Studio native 'Local Server — Qwen3-0.6B-GGUF Q8_0' 145s keys=26 clicks=11 scroll=0% words=0] category=Unclassified content_type=Other", "AI"),
+        ("[loginwindow native '' 420s keys=0 clicks=0 scroll=0% words=0] category=Unclassified content_type=Other", "Unclassified"),
+        ("[Captive Network Assistant native 'Airport Free Wi-Fi' 14s keys=0 clicks=2 scroll=0% words=0] category=Unclassified content_type=Other", "Unclassified"),
+    ]
+    for ev, target in unknown_app_cases:
+        rows.append(make_row(ev, APP_CATEGORY_QUESTION, CATEGORY_OPTIONS, target, rng))
+
+    # 5. "Ask Your Twin" Personal Taste, Favorite Movie, Book, Music & Archetype Inference (24 rows)
+    personal_taste_cases = [
+        (
+            "{topics: [Artificial Intelligence 36%, Science Fiction & Fantasy Films 26%, Philosophy 18%, Synth Music 12%], formats: [Video 50%, Article 38%], task_intents: [DeepReading 45%, Research 30%], median_focus_min: 46, checks: 3, x_topics: [AI Safety, Cyberpunk]}",
+            "User asks: 'What is my favorite kind of movie, or the film I would love most tonight?'",
+            [
+                ("a", "Thought-provoking sci-fi drama about memory, language, and machine consciousness (e.g. Arrival / Her)"),
+                ("b", "Fast-cut monster-truck demolition derby documentary"),
+                ("c", "Victorianperiod etiquette parlor comedy"),
+                ("d", "Holiday baking competition reality special"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Documentary & Nonfiction 34%, Investigative Journalism 28%, Classical History 22%], formats: [Video 55%, Article 40%], task_intents: [DeepReading 55%, Research 25%], median_focus_min: 51, checks: 2}",
+            "User asks: 'Pick a Friday night movie that genuinely fits my Twin.'",
+            [
+                ("a", "Archival investigative documentary thriller uncovering historical espionage or financial whistleblowers"),
+                ("b", "CGI superhero multiverse crossover spectacle"),
+                ("c", "Teen spring-break slasher sequel"),
+                ("d", "30-second vertical comedy skit compilation"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Comics & Animation 35%, Japanese Cuisine 25%, Indie & Alternative Music 22%, Visual Art & Design 18%], formats: [Video 60%, Article 25%], task_intents: [DeepReading 40%, FeedSkimming 25%], median_focus_min: 34, checks: 5}",
+            "User asks: 'What movie vibe matches my Twin best?'",
+            [
+                ("a", "Hand-crafted Japanese animated feature rich in atmospheric art, food, and indie soundtrack (e.g. Studio Ghibli / Makoto Shinkai)"),
+                ("b", "Wall Street algorithmic high-frequency trading legal deposition drama"),
+                ("c", "Gritty submarine naval warfare simulation"),
+                ("d", "Corporate ERP software keynote recording"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Cybersecurity 38%, Cryptography 28%, Investigative Journalism 20%], formats: [Article 50%, Video 35%], task_intents: [Debugging 40%, DeepReading 35%], median_focus_min: 43, checks: 3}",
+            "User asks: 'If you had to guess my favorite thriller movie subgenre from my Twin, what is it?'",
+            [
+                ("a", "Grounded paranoid cyber-espionage & cryptographic whistleblower thriller (e.g. Sneakers / Citizenfour / Three Days of the Condor)"),
+                ("b", "Musical Broadway tap-dance biopic"),
+                ("c", "Medieval dragon jousting fantasy"),
+                ("d", "Suburban home-renovation reality show"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Motorsports & Formula 1 38%, Mechanical Engineering 30%, Classic Vehicles 20%], formats: [Video 60%, Article 25%], task_intents: [DeepReading 35%, Research 35%], median_focus_min: 35, checks: 5}",
+            "User asks: 'What movie would I rewatch happily on a Sunday afternoon?'",
+            [
+                ("a", "High-craft endurance racing biographical drama focused on engineering rivalries (e.g. Rush / Ford v Ferrari)"),
+                ("b", "Silent experimental avant-garde poetry short"),
+                ("c", "High-school prom queen musical"),
+                ("d", " Haunted doll paranormal horror"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Indie Films 32%, Architecture 28%, Photographic & Digital Arts 24%], formats: [Video 45%, Article 45%], task_intents: [DeepReading 50%, Writing 25%], median_focus_min: 48, checks: 2}",
+            "User asks: 'Which film director aesthetic fits my Twin best?'",
+            [
+                ("a", "Symmetrical framing, architectural precision, and dry literary wit (e.g. Wes Anderson / Kogonada)"),
+                ("b", "Shaky-cam found-footage zombie chase"),
+                ("c", "Non-stop explosions military action franchise"),
+                ("d", "Daytime soap opera"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Systems Programming 42%, Science Fiction 25%, Space Exploration 20%], formats: [Article 60%, Docs 25%], task_intents: [DeepReading 45%, Writing 30%], median_focus_min: 49, checks: 2}",
+            "User asks: 'What book should I read next based on my Twin?'",
+            [
+                ("a", "Hard science-fiction novel grounded in orbital mechanics, first-contact linguistics, and systems thinking (e.g. Project Hail Mary / Ted Chiang)"),
+                ("b", "Celebrity tabloid memoir"),
+                ("c", "5-minute airport business buzzword pamphlet"),
+                ("d", "Toddler bedtime picture book"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Urbanism & Transit 36%, Architecture 30%, Economic History 22%], formats: [Article 70%, Thread 15%], task_intents: [DeepReading 55%, Research 30%], median_focus_min: 44, checks: 3}",
+            "User asks: 'Recommend a non-fiction book I would genuinely finish.'",
+            [
+                ("a", "Deep historical study of how public transit, zoning, and infrastructure shaped modern cities (e.g. The Power Broker / Jane Jacobs)"),
+                ("b", "Day-trading memecoins in 24 hours"),
+                ("c", " Keto smoothie 7-day cleanse"),
+                ("d", "JavaScript framework syntax quick-reference card"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Dance & Electronic Music 35%, Rust 40%, Minimalist Design 18%], formats: [Code 45%, Docs 30%], task_intents: [Writing 45%, Debugging 35%], median_focus_min: 47, checks: 2}",
+            "User asks: 'What is my ideal coding soundtrack?'",
+            [
+                ("a", "Minimal dub-techno and modular ambient synth sets with steady hypnotic pulse and no vocals"),
+                ("b", " Lyric-heavy comedy roast podcast"),
+                ("c", "Top-40 radio commercial breaks"),
+                ("d", "Heavy-metal live stadium crowd singalong"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Classical Music 34%, Mathematics 32%, Chess 22%], formats: [Article 55%, Video 30%], task_intents: [DeepReading 50%, Research 30%], median_focus_min: 53, checks: 1}",
+            "User asks: 'What music matches my Twin's taste and focus style?'",
+            [
+                ("a", "Contrapuntal solo piano works — J.S. Bach Goldberg Variations"),
+                ("b", "2-minute TikTok sped-up hyperpop mashups"),
+                ("c", "Aggressive sports talk-radio call-in show"),
+                ("d", " Reality dating show soundtrack"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Programming Languages 44%, Privacy Tech 28%, Linux Desktop 20%], formats: [Code 45%, Docs 35%], task_intents: [Writing 40%, Debugging 35%, CodeReview 15%], median_focus_min: 46, checks: 3}",
+            "User asks: 'Describe my builder archetype based on my Twin.'",
+            [
+                ("a", "Systems & Privacy Craftsman: long uninterrupted coding blocks, low-dependency Rust/Linux tooling, and primary-source spec reading"),
+                ("b", "High-Churn Social Growth Hacker: rapid tab-switching across ad dashboards and viral short-form feeds"),
+                ("c", "Casual Mobile Shopper: brief marketplace browsing and deal hunting"),
+                ("d", "Pure Passive Stream Watcher: hours of autoplay entertainment with zero authoring"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Product Design 38%, Frontend CSS 30%, Typography 22%], formats: [Article 45%, Code 35%], task_intents: [Writing 40%, Research 35%], median_focus_min: 33, checks: 5}",
+            "User asks: 'What kind of creator archetype does my Twin show?'",
+            [
+                ("a", "Design Engineer: bridges perceptual typography, CSS layout craft, and interactive UI prototyping"),
+                ("b", "Kernel Firmware Debugger: lives exclusively in hex dumps and JTAG traces"),
+                ("c", "Quantitative Bond Trader: tracks yield curves and macro releases"),
+                ("d", "Sports Highlights Aggregator"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Machine Learning 42%, Academic Papers 30%, Python 20%], formats: [Article 50%, Code 35%], task_intents: [DeepReading 40%, Debugging 35%], median_focus_min: 41, checks: 4, x_rhythm: [Evening 65%]}",
+            "User asks: 'When and how do I do my best thinking according to my Twin?'",
+            [
+                ("a", "Sustained ~40-minute deep-reading and ML experimentation blocks, peaking in the evening with low distraction checks"),
+                ("b", "2-minute fragmented micro-sessions every morning with 40+ social checks"),
+                ("c", "Purely offline midday phone calls with zero reading"),
+                ("d", "Late-night e-commerce shopping sprees"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Hiking & Camping 34%, Photography 28%, Specialty Coffee 20%], formats: [Article 50%, Video 35%], task_intents: [Research 45%, Shopping 20%], median_focus_min: 30, checks: 4}",
+            "User asks: 'Suggest a Saturday offline plan that fits who I actually am.'",
+            [
+                ("a", "Sunrise ridge hike with a 35mm camera followed by a third-wave pour-over cafe stop"),
+                ("b", "12-hour indoor mall slot-machine marathon"),
+                ("c", "Corporate tax compliance seminar"),
+                ("d", " Binge-watching 9 hours of daytime infomercials"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Soccer 40%, Data Visualization 32%, Journalism 20%], formats: [Article 50%, Thread 30%], task_intents: [Research 45%, DeepReading 35%], median_focus_min: 32, checks: 6}",
+            "User asks: 'Which newsletter or blog would instantly become my favorite?'",
+            [
+                ("a", "Tactical football analytics newsletter pairing expected-goals (xG) pass maps with long-form match storytelling"),
+                ("b", "Celebrity astrology daily horoscopes"),
+                ("c", " unmoderated penny-stock pump alerts"),
+                ("d", " Lawn-mower carburetor repair bulletin"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Japanese Cuisine 36%, Ramen 26%, Travel 24%], formats: [Video 50%, Article 40%], task_intents: [DeepReading 40%, Research 40%], median_focus_min: 31, checks: 4}",
+            "User asks: 'What documentary or food show would I love tonight?'",
+            [
+                ("a", "Quiet observational documentary following artisan ramen & izakaya masters across Tokyo and Kyushu (e.g. Jiro Dreams of Sushi / Ramen Heads)"),
+                ("b", "Loud competitive eating hot-dog contest"),
+                ("c", "Enterprise cloud billing webinar"),
+                ("d", "Monster truck stunt compilation"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Board Games 35%, Strategy Games 32%, Medieval History 22%], formats: [Video 45%, Thread 35%], task_intents: [Research 45%, DeepReading 30%], median_focus_min: 37, checks: 4}",
+            "User asks: 'What game would I enjoy most with friends this weekend?'",
+            [
+                ("a", "Asymmetric historical Eurogame with deep resource & diplomatic strategy"),
+                ("b", "Mindless coin-flip Toddler slot toy"),
+                ("c", "twitch-reflex mobile microtransaction clicker"),
+                ("d", "Spreadsheet payroll audit"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Comedy Films 36%, Screenwriting 28%, Indie Cinema 24%], formats: [Video 55%, Article 35%], task_intents: [Writing 40%, DeepReading 35%], median_focus_min: 36, checks: 4}",
+            "User asks: 'What movie should I put on tonight — strictly something funny and smart, NOT dark or bleak?'",
+            [
+                ("a", "Sharp dialogue-driven ensemble dark-wit comedy with tight screenplay structure (e.g. In Bruges / Knives Out / The Grand Budapest Hotel)"),
+                ("b", "3-hour bleak post-apocalyptic famine tragedy"),
+                ("c", "Silent industrial metallurgy instructional reel"),
+                ("d", "3-hour C++ memory model lecture"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Climate Science 38%, Ocean & Marine Life 28%, Photography 22%], formats: [Video 55%, Article 35%], task_intents: [DeepReading 45%, Research 30%], median_focus_min: 40, checks: 3}",
+            "User asks: 'Pick a visually stunning evening watch that matches my Twin.'",
+            [
+                ("a", "4K blue-chip deep-ocean cinematography documentary exploring marine ecosystems"),
+                ("b", "Indoor fluorescent office cubicle sitcom"),
+                ("c", " High-frequency forex scalping livestream"),
+                ("d", "Celebrity courtroom gossip recap"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Startup Strategy 38%, Developer Tools 34%, Biographies 20%], formats: [Article 60%, Audio 25%], task_intents: [DeepReading 45%, Writing 35%], median_focus_min: 39, checks: 4}",
+            "User asks: 'What podcast episode style fits my commute?'",
+            [
+                ("a", "In-depth founder & engineering-history biography dissecting how iconic developer tools were built"),
+                ("b", " Prank-call shock-jock morning radio"),
+                ("c", "Unscripted 4-hour video-game rage stream"),
+                ("d", " Celebrity breakup rumor mill"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Bouldering & Climbing 38%, Alpine Mountaineering 32%, Documentary Films 20%], formats: [Video 60%, Article 30%], task_intents: [DeepReading 40%, Research 35%], median_focus_min: 35, checks: 4}",
+            "User asks: 'What is my ultimate edge-of-seat movie pick?'",
+            [
+                ("a", "Big-wall alpine climbing documentary feature (e.g. Free Solo / The Dawn Wall / Touching the Void)"),
+                ("b", "Parliamentary zoning committee C-SPAN replay"),
+                ("c", "Victorian teacup appraisal show"),
+                ("d", " Python packaging PEP debate video"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Jazz 35%, Neo-Noir Cinema 28%, Nightlife & Classic Cocktails 20%], formats: [Video 50%, Article 35%], task_intents: [DeepReading 45%, FeedSkimming 20%], median_focus_min: 38, checks: 3, x_rhythm: [Night 55%]}",
+            "User asks: 'It is midnight — what classic film atmosphere matches my Twin?'",
+            [
+                ("a", "Rain-soaked 1960s French or Tokyo neo-noir crime classic with smoky jazz score (e.g. Le Samouraï / Elevator to the Gallows)"),
+                ("b", "Bright preschool morning cartoon"),
+                ("c", "Noisy Saturday stadium monster-jam"),
+                ("d", " Agile scrum backlog grooming tutorial"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Space & Astronomy 40%, Physics 32%, Orchestral Scores 20%], formats: [Video 55%, Article 35%], task_intents: [DeepReading 55%, Research 25%], median_focus_min: 50, checks: 2}",
+            "User asks: 'If I could re-experience one movie in IMAX tonight based on my Twin, what vibe wins?'",
+            [
+                ("a", "Epic relativistic space-exploration drama with towering organ/orchestral score (e.g. Interstellar / 2001: A Space Odyssey)"),
+                ("b", "90-minute single-room slapstick farce"),
+                ("c", "Reality house-flipping marathon"),
+                ("d", " Tax software onboarding video"),
+            ],
+            "a",
+        ),
+        (
+            "{topics: [Woodworking 36%, Industrial Design 32%, Minimalism 22%], formats: [Video 55%, Article 35%], task_intents: [DeepReading 45%, Shopping 20%], median_focus_min: 42, checks: 3}",
+            "User asks: 'What YouTube channel or short film aesthetic fits my Twin best?'",
+            [
+                ("a", "No-narration precision workshop craftsmanship film showing hand-planed joinery and industrial product design"),
+                ("b", "Clickbait reaction-face drama commentary"),
+                ("c", "Loud meme soundboard livestream"),
+                ("d", "Crypto token shilling panel"),
+            ],
+            "a",
+        ),
+    ]
+    for ev, crit, opts, target in personal_taste_cases:
         rows.append(make_row(ev, crit, opts, target, rng))
 
     rng.shuffle(rows)

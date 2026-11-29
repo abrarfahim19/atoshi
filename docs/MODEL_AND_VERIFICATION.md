@@ -72,3 +72,32 @@ What `./scripts/verify.sh` proves mechanically:
    - `core_depends_on_no_os_crate`, `core_opens_no_network_connection`, `the_store_keeps_records_never_signals`, `a_day_file_reveals_no_url_or_title`, `read_answers_carry_no_sites_authors_titles_or_private_time`, `twin_evidence_and_decider_ask_leak_no_sites_or_private_topics`.
 4. **System-Prompt Contract Parity:** Verifies `SEMIF_SYSTEM_PROMPT` in Rust matches `distil/dataset/job_description.json` character-for-character and `train.jsonl` ∩ `test.jsonl` = ∅.
 5. **Sandbox Dashboard & Export Check:** Renders `atoshi theme cyberpunk` + `atoshi page` + `atoshi export` in a temporary `ATOSHI_DATA_DIR` without touching user data.
+
+
+---
+
+## 4. v0.2 Multi-Model Scaling Study (`135M` → `1.7B` on `160` 5-Capability Rows)
+
+In v0.2 (`feat/v0.2-twin-intelligence`), we expanded the SemIf contract (`job_description.json` v2) from 3 tasks (`120` test rows) to **5 tasks (`160` shuffled hard-negative test rows)**:
+1. `task_intent` (`72` rows, 8-way `A`–`H`)
+2. `unknown_site` (`24` rows, 9-way `A`–`I`)
+3. `unknown_app` (`16` rows, 9-way `A`–`I` native desktop/CLI auto-labeling)
+4. `agent_ask` (`17` strict negation/time-cap constraint rows)
+5. `personal_taste` (`31` *"Ask Your Twin"* movie, book, music & builder-archetype inference rows)
+
+Using `zai.glm-5.3-low-thinking` (`96.25%` 2-run teacher ceiling) and two synthetic distillation rounds (`D1_v2` = `2,435` rows → targeted `D2_v2` = **`3,348` validated rows**, `0` malformed), we trained and benchmarked **5 distinct student architectures** across size and family boundaries on Apple M4 Metal:
+
+| Student Model | Params | GGUF Quant & Size | Base (`bf16`) | Tuned (`bf16`) | Apple M4 GGUF Acc | Calibrated `ECE ↓` (`T`) | M4 Median Latency | RSS RAM | Hugging Face Repo |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---|
+| `SmolLM2-135M-Instruct` | `135M` | `Q8_0` (`138.1 MB`) | 1.3% | 30.6% | 22.5% (`36/160`) | `0.066` (`T=4.00`) | **`40.6 ms`** | `319 MB` | [`v2-smollm2-135m-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-smollm2-135m-gguf) |
+| **`Qwen3-0.6B` (Iter 2)** | **`596M`** | **`Q4_K_M` (`378.3 MB`)** | **24.4%** | **90.6%** | **`91.3%` (`146/160`)** | **`0.033` (`T=1.85`)** | **`122.1 ms`** (`84ms` warm) | **`951 MB`** | **[`v2-qwen3-0.6b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf)** |
+| **`Qwen3-0.6B` (Iter 2)** | **`596M`** | **`Q8_0` (`609.8 MB`)** | **24.4%** | **90.6%** | **`91.9%` (`147/160`)** | **`0.033` (`T=1.85`)** | **`125.8 ms`** | **`1,174 MB`** | **[`v2-qwen3-0.6b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf)** |
+| `Llama-3.2-1B-Instruct` | `1.23B` | Distil `bf16` vLLM | 20.0% | **88.1%** | — *(Meta gated)* | — | — | — | `62a7a238-a655-488f-94ea-f86e605e719f` |
+| `SmolLM2-1.7B-Instruct` | `1.71B` | `Q4_K_M` (`1,005 MB`) | 21.9% | **90.6%** | 70.0% (`112/160`) | `0.076` (`T=1.10`) | `352.6 ms` | `1,580 MB` | [`v2-smollm2-1.7b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-smollm2-1.7b-gguf) |
+| `Qwen3-1.7B` | `1.72B` | `Q4_K_M` (`1,056 MB`) | 71.3% | **90.6%** | **`91.3%` (`146/160`)** | **`0.036` (`T=2.50`)** | `302.8 ms` | `1,621 MB` | [`v2-qwen3-1.7b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-1.7b-gguf) |
+
+### Key Scientific Takeaways
+
+1. **The `0.5B–0.6B` Phase Transition:** At `135M` (`SmolLM2-135M`), 4-way personal-taste prompts reach `54.8%`, yet 8-to-9-way shuffled letter options collapse (`8.3%–20.8%`). Stepping to `Qwen3-0.6B` crosses the multi-hop binding threshold, leaping from `24.4%` base → **`91.9%` (`Q8_0`) / `91.3%` (`Q4_K_M`)** (`100%` on `unknown_app` `16/16` and `100%` on `personal_taste` `31/31`).
+2. **Quantization Resilience Across Architectures:** `Qwen3` (`GQA` + `1M` RoPE) preserves **100% of its `bf16` accuracy** in both `Q8_0` (`91.9%`) and `Q4_K_M` (`378 MB`, `91.3%`), whereas `SmolLM2-1.7B` (`MHA`) drops from `90.6%` (`bf16`) to `70.0%` under 4-bit `Q4_K_M`.
+3. **Why `Qwen3-0.6B` Beats `1.7B` on the Pareto Frontier:** Targeted data curation (`D2_v2` `3,348` rows) pushed `Qwen3-0.6B` (`147/160`) ahead of `Qwen3-1.7B` (`146/160`) while running **`2.4×` faster** (`125.8 ms` vs `302.8 ms`) in **`378–610 MB`**.

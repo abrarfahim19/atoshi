@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Atoshi</title>
 <style>
 /*ATOSHI_THEME*/
@@ -1431,7 +1432,7 @@ async function submitQuestion(raw) {
 function autosize() { const t = $("chat-input"); t.style.height = "auto"; t.style.height = `${Math.min(140, t.scrollHeight)}px`; }
 $("chat-input").addEventListener("input", autosize);
 $("chat-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submitQuestion($("chat-input").value); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); submitQuestion($("chat-input").value); }
 });
 $("chat-form").addEventListener("submit", (e) => { e.preventDefault(); submitQuestion($("chat-input").value); });
 $("chat-clear").addEventListener("click", () => { chatHistory = []; updateContextBadge(); showWelcome(true); });

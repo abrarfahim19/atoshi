@@ -1,0 +1,103 @@
+{
+  "repo_id": "abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf",
+  "url": "https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf",
+  "student_name": "Qwen3-0.6B",
+  "slm_id": "dfb650fd-28a4-422d-8579-4485f9b208fc",
+  "dataset_id": "19f0a01f-e95c-407b-b327-8b00aae3cd5f",
+  "platform_metrics": {
+    "base": {
+      "rouge": 0.24375,
+      "binary": 0.24375,
+      "llm-as-a-judge": 0.24375,
+      "llm-as-a-judge-reference-free": 0.25625
+    },
+    "tuned": {
+      "rouge": 0.875,
+      "binary": 0.875,
+      "llm-as-a-judge": 0.875,
+      "llm-as-a-judge-reference-free": 0.90625
+    }
+  },
+  "quant_evals": [
+    {
+      "gguf_name": "atoshi-decision-v2-qwen3-0.6b-q8_0.gguf",
+      "size_mb": 609.8,
+      "accuracy": 0.8688,
+      "hits": 139,
+      "total": 160,
+      "slices": {
+        "agent_ask": {
+          "hits": 16,
+          "total": 17,
+          "acc": 0.9412
+        },
+        "unknown_site": {
+          "hits": 17,
+          "total": 24,
+          "acc": 0.7083
+        },
+        "task_intent": {
+          "hits": 62,
+          "total": 72,
+          "acc": 0.8611
+        },
+        "unknown_app": {
+          "hits": 13,
+          "total": 16,
+          "acc": 0.8125
+        },
+        "personal_taste": {
+          "hits": 31,
+          "total": 31,
+          "acc": 1.0
+        }
+      },
+      "raw_ece": 0.111,
+      "temperature": 2.0,
+      "calibrated_ece": 0.0461,
+      "median_ms": 118.4,
+      "p95_ms": 141.6,
+      "rss_mb": 1171.5
+    },
+    {
+      "gguf_name": "atoshi-decision-v2-qwen3-0.6b-q4_k_m.gguf",
+      "size_mb": 378.3,
+      "accuracy": 0.9062,
+      "hits": 145,
+      "total": 160,
+      "slices": {
+        "agent_ask": {
+          "hits": 16,
+          "total": 17,
+          "acc": 0.9412
+        },
+        "unknown_site": {
+          "hits": 20,
+          "total": 24,
+          "acc": 0.8333
+        },
+        "task_intent": {
+          "hits": 65,
+          "total": 72,
+          "acc": 0.9028
+        },
+        "unknown_app": {
+          "hits": 13,
+          "total": 16,
+          "acc": 0.8125
+        },
+        "personal_taste": {
+          "hits": 31,
+          "total": 31,
+          "acc": 1.0
+        }
+      },
+      "raw_ece": 0.0881,
+      "temperature": 2.0,
+      "calibrated_ece": 0.0358,
+      "median_ms": 122.8,
+      "p95_ms": 147.6,
+      "rss_mb": 950.1
+    }
+  ]
+}

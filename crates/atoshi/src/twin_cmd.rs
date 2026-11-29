@@ -6,7 +6,7 @@ use std::time::SystemTime;
 
 use atoshi_core::twin::{Node, Twin, View, confidence};
 use atoshi_core::x::{Mirror, XLog};
-use atoshi_core::{Category, Store};
+use atoshi_core::Category;
 
 use crate::{data, key, paths};
 
@@ -15,10 +15,7 @@ pub fn run(args: &[String]) -> ExitCode {
     if args.iter().any(|arg| arg == "--x") {
         return run_x(view);
     }
-    let all_records = match key::store_key()
-        .and_then(|key| Store::open(paths::data_dir().join("episodes"), &key))
-        .and_then(|store| store.read_all())
-    {
+    let all_records = match data::load_enriched_records() {
         Ok(records) => records,
         Err(error) => {
             eprintln!("atoshi twin: {error}");

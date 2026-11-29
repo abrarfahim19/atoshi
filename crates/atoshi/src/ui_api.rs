@@ -12,7 +12,7 @@ use atoshi_core::insights::{ChatTurn, TwinDigest, analyze_question_with_history,
 use atoshi_core::store::random_bytes;
 use atoshi_core::twin::View;
 use atoshi_core::x::XLog;
-use atoshi_core::{Category, Store};
+use atoshi_core::Category;
 use serde_json::{Value, json};
 
 use crate::backends::{ActiveDecider, active_backend};
@@ -73,24 +73,98 @@ fn handle_http(mut stream: TcpStream, expected_token: &str) -> Result<(), String
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
 
-    let (method, path, headers, body) = read_http_request(&mut stream)?;
+    let (method, raw_path, path, headers, body) = read_http_request(&mut stream)?;
     if method == "OPTIONS" {
-        return write_http_json(&mut stream, 204, b"");
+        return write_http_response(&mut stream, 204, "application/json; charset=utf-8", b"");
     }
 
-    let provided = headers
+    let header_tok = headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("x-atoshi-token"))
         .map(|(_, v)| v.as_str())
         .unwrap_or_default();
+    let query_tok = raw_path
+        .split_once("token=")
+        .map(|(_, rest)| rest.split('&').next().unwrap_or_default())
+        .unwrap_or_default();
+    let provided = if !header_tok.is_empty() { header_tok } else { query_tok };
     if !constant_time_eq(provided.as_bytes(), expected_token.as_bytes()) {
         let err = json!({"error": "unauthorized"}).to_string();
-        return write_http_json(&mut stream, 403, err.as_bytes());
+        return write_http_response(&mut stream, 403, "application/json; charset=utf-8", err.as_bytes());
+    }
+
+    if method == "GET" && path == "/" {
+        return match view::current_page() {
+            Ok(html) => write_http_response(&mut stream, 200, "text/html; charset=utf-8", html.as_bytes()),
+            Err(err) => write_http_response(&mut stream, 500, "text/plain; charset=utf-8", err.as_bytes()),
+        };
     }
 
     let (status, payload) = dispatch_api(&method, &path, &body);
     let bytes = payload.to_string().into_bytes();
-    write_http_json(&mut stream, status, &bytes)
+    write_http_response(&mut stream, status, "application/json; charset=utf-8", &bytes)
+}
+
+/// `atoshi ui [--port 8787] [--no-open]`: serves the interactive Settings + Ask Twin dashboard on `127.0.0.1`.
+pub fn ui_cmd(args: &[String]) -> ExitCode {
+    let mut port: u16 = 8787;
+    let mut open_browser = true;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--port" | "-p" => {
+                let Some(val) = args.get(i + 1).and_then(|s| s.parse::<u16>().ok()) else {
+                    eprintln!("usage: atoshi ui [--port <port>] [--no-open]");
+                    return ExitCode::from(2);
+                };
+                port = val;
+                i += 2;
+            }
+            "--no-open" => {
+                open_browser = false;
+                i += 1;
+            }
+            "-h" | "--help" => {
+                println!("usage: atoshi ui [--port 8787] [--no-open]");
+                return ExitCode::SUCCESS;
+            }
+            other => {
+                eprintln!("atoshi ui: unknown argument `{other}`");
+                return ExitCode::from(2);
+            }
+        }
+    }
+
+    let listener = match TcpListener::bind(("127.0.0.1", port)) {
+        Ok(l) => l,
+        Err(err) => {
+            eprintln!("atoshi ui: cannot bind 127.0.0.1:{port}: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let actual_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
+    let token = match random_bytes::<32>() {
+        Ok(b) => hex_encode(&b),
+        Err(err) => {
+            eprintln!("atoshi ui: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let base_url = format!("http://127.0.0.1:{actual_port}");
+    let _ = ENDPOINT.set(UiEndpoint { url: base_url.clone(), token: token.clone() });
+    let launch_url = format!("{base_url}/?token={token}");
+    println!("Atoshi Twin UI running locally at {launch_url}");
+    println!("Press Ctrl-C to stop.");
+    if open_browser && cfg!(target_os = "macos") {
+        let _ = std::process::Command::new("/usr/bin/open").arg(&launch_url).spawn();
+    }
+    for stream in listener.incoming().flatten() {
+        let expected = token.clone();
+        std::thread::spawn(move || {
+            let _ = handle_http(stream, &expected);
+        });
+    }
+    ExitCode::SUCCESS
 }
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
@@ -220,9 +294,7 @@ fn parse_history(val: Option<&Value>) -> Vec<ChatTurn> {
 pub fn run_chat_query(question: &str, view_mode: View, history: &[ChatTurn]) -> Result<Value, String> {
     let started = Instant::now();
     let key = key::store_key().map_err(|e| e.to_string())?;
-    let all_records = Store::open(paths::data_dir().join("episodes"), &key)
-        .and_then(|s| s.read_all())
-        .map_err(|e| format!("store: {e}"))?;
+    let all_records = data::load_enriched_records().map_err(|e| format!("store: {e}"))?;
     let settings = data::tracking_settings();
     let records = settings.filter_records(&all_records);
     let batches = if settings.is_category_enabled(Category::Social) {
@@ -280,7 +352,7 @@ pub fn run_chat_query(question: &str, view_mode: View, history: &[ChatTurn]) -> 
     Ok(out)
 }
 
-fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, Vec<(String, String)>, Vec<u8>), String> {
+fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, String, Vec<(String, String)>, Vec<u8>), String> {
     let mut buf = Vec::with_capacity(2048);
     let mut chunk = [0u8; 1024];
     let header_end = loop {
@@ -301,8 +373,8 @@ fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, Vec<(Str
     let req_line = lines.next().ok_or("missing request line")?;
     let mut parts = req_line.split_whitespace();
     let method = parts.next().ok_or("missing method")?.to_string();
-    let raw_path = parts.next().ok_or("missing path")?;
-    let path = raw_path.split('?').next().unwrap_or(raw_path).to_string();
+    let raw_path = parts.next().ok_or("missing path")?.to_string();
+    let path = raw_path.split('?').next().unwrap_or(&raw_path).to_string();
 
     let mut headers = Vec::new();
     let mut content_length = 0usize;
@@ -327,10 +399,10 @@ fn read_http_request(stream: &mut TcpStream) -> Result<(String, String, Vec<(Str
         body.extend_from_slice(&chunk[..n]);
     }
     body.truncate(content_length);
-    Ok((method, path, headers, body))
+    Ok((method, raw_path, path, headers, body))
 }
 
-fn write_http_json(stream: &mut TcpStream, status: u16, body: &[u8]) -> Result<(), String> {
+fn write_http_response(stream: &mut TcpStream, status: u16, content_type: &str, body: &[u8]) -> Result<(), String> {
     let reason = match status {
         200 => "OK",
         204 => "No Content",
@@ -340,7 +412,7 @@ fn write_http_json(stream: &mut TcpStream, status: u16, body: &[u8]) -> Result<(
         _ => "Internal Server Error",
     };
     let head = format!(
-        "HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-Atoshi-Token\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} {reason}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, X-Atoshi-Token\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream

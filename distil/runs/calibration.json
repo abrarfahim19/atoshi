@@ -1,7 +1,7 @@
 {
-  "temperature": 1.8,
-  "ece": 0.037,
-  "model": "M4 Qwen3-0.6B (4a382e9e-6d73-4ea5-a927-b698fd6905b2)",
-  "quantization": "Q8_0 (610 MB)",
-  "test_accuracy": 0.9333
+  "model": "Qwen3-0.6B (Atoshi v0.2 Iter 2)",
+  "slm_id": "368a3076-e357-4b4a-acda-71896ab2bada",
+  "dataset_id": "4c29796f-eda1-4195-8bc7-2d3a1570a977",
+  "temperature": 1.85,
+  "ece": 0.0326
 }

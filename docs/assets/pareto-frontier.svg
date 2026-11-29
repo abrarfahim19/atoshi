@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 450" width="960" height="450" role="img" aria-label="On-Device Pareto Frontier: Disk Footprint vs Accuracy and Apple Silicon Latency">
+  <defs>
+    <linearGradient id="bg2" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f131b"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif; }
+  </style>
+
+  <rect x="1" y="1" width="958" height="448" rx="16" fill="url(#bg2)" stroke="#242c3d" stroke-width="1.5"/>
+
+  <text x="36" y="40" fill="#f0f6fc" font-size="19" font-weight="700" letter-spacing="-0.01em">On-Device Pareto Frontier: Size, Speed &amp; Accuracy (Apple M4 Metal)</text>
+  <text x="36" y="62" fill="#8b95a7" font-size="12.5">Why post-trained Qwen3-0.6B (378–610 MB) beats models nearly 3× its size at 2.4× lower latency</text>
+
+  <line x1="92.0" y1="96" x2="92.0" y2="376" stroke="#1e2533" stroke-width="1"/><text x="92.0" y="398" fill="#7d8799" font-size="11.5" text-anchor="middle">0 MB</text><line x1="223.3" y1="96" x2="223.3" y2="376" stroke="#1e2533" stroke-width="1"/><text x="223.3" y="398" fill="#7d8799" font-size="11.5" text-anchor="middle">200 MB</text><line x1="354.7" y1="96" x2="354.7" y2="376" stroke="#1e2533" stroke-width="1"/><text x="354.7" y="398" fill="#7d8799" font-size="11.5" text-anchor="middle">400 MB</text><line x1="486.0" y1="96" x2="486.0" y2="376" stroke="#1e2533" stroke-width="1"/><text x="486.0" y="398" fill="#7d8799" font-size="11.5" text-anchor="middle">600 MB</text><line x1="617.3" y1="96" x2="617.3" y2="376" stroke="#1e2533" stroke-width="1"/><text x="617.3" y="398" fill="#7d8799" font-size="11.5" text-anchor="middle">800 MB</text><line x1="748.7" y1="96" x2="748.7" y2="376" stroke="#1e2533" stroke-width="1"/><text x="748.7" y="398" fill="#7d8799" font-size="11.5" text-anchor="middle">1.0 GB</text><line x1="880.0" y1="96" x2="880.0" y2="376" stroke="#1e2533" stroke-width="1"/><text x="880.0" y="398" fill="#7d8799" font-size="11.5" text-anchor="middle">1.2 GB</text>
+  <line x1="92" y1="376.0" x2="880" y2="376.0" stroke="#1e2533" stroke-width="1"/><text x="80" y="380.0" fill="#7d8799" font-size="11.5" text-anchor="end">0%</text><line x1="92" y1="306.0" x2="880" y2="306.0" stroke="#1e2533" stroke-width="1"/><text x="80" y="310.0" fill="#7d8799" font-size="11.5" text-anchor="end">25%</text><line x1="92" y1="236.0" x2="880" y2="236.0" stroke="#1e2533" stroke-width="1"/><text x="80" y="240.0" fill="#7d8799" font-size="11.5" text-anchor="end">50%</text><line x1="92" y1="166.0" x2="880" y2="166.0" stroke="#1e2533" stroke-width="1"/><text x="80" y="170.0" fill="#7d8799" font-size="11.5" text-anchor="end">75%</text><line x1="92" y1="96.0" x2="880" y2="96.0" stroke="#1e2533" stroke-width="1"/><text x="80" y="100.0" fill="#7d8799" font-size="11.5" text-anchor="end">100%</text>
+
+  <!-- Axes titles -->
+  <text x="486.0" y="428" fill="#9aa5b8" font-size="12" font-weight="600" text-anchor="middle">GGUF Disk Footprint (Lower = Lighter)</text>
+  <text x="26" y="236.0" fill="#9aa5b8" font-size="12" font-weight="600" text-anchor="middle" transform="rotate(-90 26 236.0)">Held-Out Accuracy</text>
+
+  <!-- Teacher line -->
+  <line x1="92" y1="106.4" x2="880" y2="106.4" stroke="#22c55e" stroke-width="1.3" stroke-dasharray="5 4"/>
+  <text x="876" y="99.4" fill="#4ade80" font-size="11" font-weight="600" text-anchor="end">Frontier Cloud Teacher Ceiling (96.3%)</text>
+
+  <!-- Sweet-spot highlight box -->
+  <rect x="318.5" y="108.6" width="200.29999999999995" height="30.80000000000001" rx="12" fill="#ff7a2e" fill-opacity="0.09" stroke="#ff7a2e" stroke-opacity="0.5" stroke-dasharray="4 3"/>
+  <text x="430.2" y="158.4" fill="#ff9b5e" font-size="11.5" font-weight="700" text-anchor="middle">★ Local Pareto Sweet Spot (84–126 ms)</text>
+
+  <!-- Pareto curve -->
+  <polyline points="182.7,313.0 340.4,120.4 492.4,118.7 785.5,120.4" fill="none" stroke="#ff7a2e" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Untuned Base Qwen3-0.6B (610 MB, 24.4%) -->
+  <line x1="492.4" y1="307.7" x2="492.4" y2="139.4" stroke="#475569" stroke-width="1.4" stroke-dasharray="3 3"/>
+  <circle cx="492.4" cy="307.7" r="6.5" fill="#3a4559" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="504.4" y="311.7" fill="#94a3b8" font-size="11.5" font-weight="500">Base Qwen3-0.6B (24.4%)</text>
+
+  <!-- SmolLM2-135M Q8_0 (138 MB, 22.5%) -->
+  <circle cx="182.7" cy="313.0" r="7" fill="#38bdf8" stroke="#0f131b" stroke-width="2"/>
+  <text x="194.7" y="309.0" fill="#e2e8f0" font-size="12" font-weight="600">SmolLM2-135M Q8</text>
+  <text x="194.7" y="325.0" fill="#8490a3" font-size="11">138 MB · 41 ms · 22.5% (30.6% bf16)</text>
+
+  <!-- Qwen3-0.6B Q4_K_M (378 MB, 91.3%) -->
+  <circle cx="340.4" cy="120.4" r="8.5" fill="#ff922b" stroke="#fff" stroke-width="2"/>
+  <text x="326.4" y="122.4" fill="#ffffff" font-size="12.5" font-weight="700" text-anchor="end">Qwen3-0.6B Q4_K_M</text>
+  <text x="326.4" y="137.4" fill="#ffb076" font-size="11" font-weight="600" text-anchor="end">378 MB · 91.3% · 84 ms warm</text>
+
+  <!-- Qwen3-0.6B Q8_0 (610 MB, 91.9%) -->
+  <circle cx="492.4" cy="118.7" r="9" fill="#e8590c" stroke="#fff" stroke-width="2"/>
+  <text x="506.4" y="120.7" fill="#ffffff" font-size="12.5" font-weight="700">Qwen3-0.6B Q8_0 ★</text>
+  <text x="506.4" y="135.7" fill="#ffb076" font-size="11" font-weight="600">610 MB · 91.9% · 126 ms</text>
+
+  <!-- SmolLM2-1.7B Q4_K_M (1005 MB, 70.0%) -->
+  <circle cx="752.0" cy="180.0" r="7.5" fill="#64748b" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="740.0" y="184.0" fill="#cbd5e1" font-size="11.5" font-weight="600" text-anchor="end">SmolLM2-1.7B Q4 (70.0% · 353 ms)</text>
+
+  <!-- Qwen3-1.7B Q4_K_M (1056 MB, 91.3%) -->
+  <circle cx="785.5" cy="120.4" r="8" fill="#38bdf8" stroke="#0f131b" stroke-width="2"/>
+  <text x="773.5" y="142.4" fill="#cbd5e1" font-size="12" font-weight="600" text-anchor="end">Qwen3-1.7B Q4_K_M</text>
+  <text x="773.5" y="157.4" fill="#8490a3" font-size="11" text-anchor="end">1.06 GB · 91.3% · 303 ms</text>
+</svg>

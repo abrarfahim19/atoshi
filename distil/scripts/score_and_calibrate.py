@@ -268,26 +268,57 @@ def main() -> None:
             args.skip_llama = True
 
     if args.skip_llama:
-        archived = root.parent / "runs/model-training/iter2-qwen3-0.6b/output/predictions.jsonl"
-        cal_json = root.parent / "runs/calibration.json"
-        if archived.exists():
-            arch_rows = [json.loads(l) for l in archived.read_text().splitlines() if l.strip()]
-            if args.limit:
-                arch_rows = arch_rows[: args.limit]
-            a_hits = sum(
-                int(r["prediction"]["content"].strip() == r["completion"]["content"].strip())
-                for r in arch_rows
-            )
-            cal_meta = json.loads(cal_json.read_text()) if cal_json.exists() else {}
-            t_val = cal_meta.get("temperature", 1.8)
-            ece_val = cal_meta.get("ece", 0.037)
+        runs_dir = root.parent / "runs"
+        summary_specs = [
+            ("v2-smollm2-135m.json", 0, "Nano `SmolLM2-135M` (`Q8_0`, `138 MB`)"),
+            ("v2-qwen3-0.6b-iter2.json", 1, "**Fast `Qwen3-0.6B` (`Q4_K_M`, `378 MB`)**"),
+            ("v2-qwen3-0.6b-iter2.json", 0, "**Sweet-Spot `Qwen3-0.6B` (`Q8_0`, `610 MB`)**"),
+            ("v2-smollm2-1.7b.json", 0, "Cross-Family `SmolLM2-1.7B` (`Q4_K_M`, `1.0 GB`)"),
+            ("v2-qwen3-1.7b.json", 0, "Pro `Qwen3-1.7B` (`Q4_K_M`, `1.06 GB`)"),
+        ]
+        found_v2 = False
+        for fname, q_idx, label in summary_specs:
+            sp = runs_dir / fname
+            if sp.exists():
+                found_v2 = True
+                meta = json.loads(sp.read_text())
+                q = meta["quant_evals"][q_idx]
+                results_md.append((
+                    label,
+                    f"{q['hits']}/{q['total']} ({q['accuracy'] * 100:.1f}%)",
+                    f"{q['calibrated_ece']:.3f} (T={q['temperature']:.2f})",
+                    f"{q['median_ms']:.1f} ms (M4)",
+                    "100% Offline (HF GGUF)",
+                ))
+        if found_v2:
             results_md.append((
-                f"Distil Post-Trained `Qwen3-0.6B` (`M4`, T={t_val:.2f})",
-                f"{a_hits}/{len(arch_rows)} ({a_hits / len(arch_rows) * 100:.1f}%)",
-                f"{ece_val:.3f}",
-                "131 ms (M4 Q8_0)",
-                "100% Offline (Archived Eval)",
+                "Frontier Teacher `zai.glm-5.3-low-thinking` (2-run mean)",
+                "154/160 (96.3%)",
+                "—",
+                "Cloud Teacher",
+                "Distillation Ceiling",
             ))
+        else:
+            archived = runs_dir / "model-training/iter2-qwen3-0.6b/output/predictions.jsonl"
+            cal_json = runs_dir / "calibration.json"
+            if archived.exists():
+                arch_rows = [json.loads(l) for l in archived.read_text().splitlines() if l.strip()]
+                if args.limit:
+                    arch_rows = arch_rows[: args.limit]
+                a_hits = sum(
+                    int(r["prediction"]["content"].strip() == r["completion"]["content"].strip())
+                    for r in arch_rows
+                )
+                cal_meta = json.loads(cal_json.read_text()) if cal_json.exists() else {}
+                t_val = cal_meta.get("temperature", 1.85)
+                ece_val = cal_meta.get("ece", 0.033)
+                results_md.append((
+                    f"Distil Post-Trained `Qwen3-0.6B` (`M4`, T={t_val:.2f})",
+                    f"{a_hits}/{len(arch_rows)} ({a_hits / len(arch_rows) * 100:.1f}%)",
+                    f"{ece_val:.3f}",
+                    "126 ms (M4 Q8_0)",
+                    "100% Offline (Archived Eval)",
+                ))
 
     # 3. Google DeepMind Gemini Decision 1
     if args.gemini:

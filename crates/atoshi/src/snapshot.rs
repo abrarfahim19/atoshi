@@ -27,7 +27,11 @@ pub fn run(args: &[String]) -> ExitCode {
     };
     let Some(mtm) = MainThreadMarker::new() else { return ExitCode::FAILURE };
     let html = match view::current_page() {
-        Ok(html) => html,
+        Ok(raw) => raw.replacen(
+            "<script>",
+            "<style>.tree-svg.draw .node{opacity:1!important;animation:none!important}.tree-svg.draw .link{stroke-dashoffset:0!important;animation:none!important}.bar-fill,.kpi-meter i{transition:none!important}</style><script>window.requestAnimationFrame=(cb)=>{Promise.resolve().then(()=>cb(performance.now()));return 1;};",
+            1,
+        ),
         Err(error) => {
             eprintln!("atoshi snapshot: {error}");
             return ExitCode::FAILURE;
@@ -36,7 +40,7 @@ pub fn run(args: &[String]) -> ExitCode {
     NSApplication::sharedApplication(mtm).setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 
     // Far off screen: WebKit lays out only inside a window.
-    let frame = NSRect::new(NSPoint::new(-20_000.0, -20_000.0), NSSize::new(1200.0, 1750.0));
+    let frame = NSRect::new(NSPoint::new(-20_000.0, -20_000.0), NSSize::new(1240.0, 1180.0));
     let window = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(
             NSWindow::alloc(mtm),

@@ -10,7 +10,7 @@ use std::time::SystemTime;
 
 use atoshi_core::answers::{self, Level, Part};
 use atoshi_core::x::{Mirror, XLog};
-use atoshi_core::{Store, Twin, View};
+use atoshi_core::{Twin, View};
 use serde_json::{Value, json};
 
 use crate::agent::{self, Agent};
@@ -196,12 +196,9 @@ fn read(arguments: &Value) -> Result<(String, Value), String> {
     Ok((format!("read:{part_name}:{level_name}"), summary))
 }
 
-/// The Twin as of now (the last 28 days), read fresh from the store and filtered by Settings.
+/// The Twin as of now (the last 28 days), read fresh from the store with learned-label enrichment and filtered by Settings.
 fn twin() -> Result<Twin, String> {
-    let store = key::store_key()
-        .and_then(|key| Store::open(paths::data_dir().join("episodes"), &key))
-        .map_err(|error| format!("cannot open the store: {error}"))?;
-    let all_records = store.read_all().map_err(|error| format!("cannot read the store: {error}"))?;
+    let all_records = data::load_enriched_records().map_err(|error| format!("cannot read the store: {error}"))?;
     let records = data::tracking_settings().filter_records(&all_records);
     Ok(Twin::build(&records, SystemTime::now(), View::Now))
 }

@@ -1,6 +1,6 @@
-//! The dashboard page: ui/index.html with the theme and a snapshot of the
-//! Twin, the X Mirror and the Ledger filled in. Local only: it names sites
-//! and authors, which never leave this machine.
+//! The dashboard page: `ui/index.html` with built-in themes and a snapshot of
+//! the Twin, X Mirror, Settings, Ask Twin digest, and Ledger filled in.
+//! Local only: sites and authors never leave this machine.
 
 use std::process::ExitCode;
 use std::time::{Duration, SystemTime};
@@ -9,7 +9,7 @@ use atoshi_core::insights::TwinDigest;
 use atoshi_core::ledger::{Entry, Ledger};
 use atoshi_core::twin::{Node, Twin, View};
 use atoshi_core::x::{Mirror, XLog};
-use atoshi_core::{Category, Record, Store, TrackingSettings};
+use atoshi_core::{Category, ContentType, Record, TrackingSettings};
 use serde_json::{Value, json};
 
 use crate::{backends, cloud_chat, data, key, paths, show, ui_api};
@@ -17,30 +17,28 @@ use crate::{backends, cloud_chat, data, key, paths, show, ui_api};
 const PAGE: &str = include_str!("../../../ui/index.html");
 const DEFAULT_THEME: &str = include_str!("../../../ui/themes/default.css");
 const CYBERPUNK_THEME: &str = include_str!("../../../ui/themes/cyberpunk.css");
+const NORD_THEME: &str = include_str!("../../../ui/themes/nord.css");
+const TERMINAL_THEME: &str = include_str!("../../../ui/themes/terminal.css");
 
-/// `atoshi theme [list | default | cyberpunk | <file.css>]`: switches or lists dashboard CSS themes.
+/// `atoshi theme [list | default | cyberpunk | nord | terminal | <file.css>]`: switches or lists dashboard CSS themes.
 pub fn theme_cmd(args: &[String]) -> ExitCode {
     let target = paths::data_dir().join("theme.css");
     match args.first().map(String::as_str) {
         None | Some("list" | "status") => {
-            let active = if !target.exists() {
-                "default"
-            } else if std::fs::read_to_string(&target).map(|s| s.contains("Cyberpunk HUD")).unwrap_or(false) {
-                "cyberpunk"
-            } else {
-                "custom (theme.css)"
-            };
+            let active = detect_active_theme(&target);
             println!("Active theme: {active}");
-            println!("Built-in:     default, cyberpunk");
+            println!("Built-in:     default, cyberpunk, nord, terminal");
             println!("Custom file:  {}", target.display());
             ExitCode::SUCCESS
         }
-        Some("default") => {
+        Some("default" | "calm") => {
             let _ = std::fs::remove_file(&target);
             println!("Switched dashboard theme to default.");
             ExitCode::SUCCESS
         }
         Some("cyberpunk") => write_theme(&target, CYBERPUNK_THEME, "cyberpunk"),
+        Some("nord") => write_theme(&target, NORD_THEME, "nord"),
+        Some("terminal") => write_theme(&target, TERMINAL_THEME, "terminal"),
         Some(custom_path) => match std::fs::read_to_string(custom_path) {
             Ok(css) => write_theme(&target, &css, custom_path),
             Err(err) => {
@@ -48,6 +46,22 @@ pub fn theme_cmd(args: &[String]) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+    }
+}
+
+fn detect_active_theme(target: &std::path::Path) -> &'static str {
+    if !target.exists() {
+        return "default";
+    }
+    let Ok(css) = std::fs::read_to_string(target) else { return "default" };
+    if css.contains("Cyberpunk HUD") {
+        "cyberpunk"
+    } else if css.contains("Nord Frost") {
+        "nord"
+    } else if css.contains("Phosphor Terminal") {
+        "terminal"
+    } else {
+        "custom (theme.css)"
     }
 }
 
@@ -74,9 +88,7 @@ fn write_theme(target: &std::path::Path, css: &str, label: &str) -> ExitCode {
 /// HTML rendering and live `/api/state` & `/api/settings` updates.
 pub fn current_data_json() -> Result<Value, String> {
     let key = key::store_key().map_err(|e| e.to_string())?;
-    let all_records = Store::open(paths::data_dir().join("episodes"), &key)
-        .and_then(|store| store.read_all())
-        .map_err(|e| format!("store: {e}"))?;
+    let all_records = data::load_enriched_records().map_err(|e| format!("store: {e}"))?;
     let all_batches = XLog::open(paths::data_dir().join("x"), &key).and_then(|log| log.read_all()).unwrap_or_default();
     let ledger = Ledger::open(paths::data_dir().join("ledger.sealed"), &key).map(|(_, entries)| entries).unwrap_or_default();
     let settings = data::tracking_settings();
@@ -127,7 +139,7 @@ fn build_data_json(
     };
     // One tree per Content Type, for the filter ("show only feeds").
     let mut filters = serde_json::Map::new();
-    for content_type in atoshi_core::ContentType::ALL {
+    for content_type in ContentType::ALL {
         let only: Vec<Record> = records.iter().filter(|r| r.label.content_type == *content_type).cloned().collect();
         if only.iter().any(|r| matches!(r.episode.kind, atoshi_core::EpisodeKind::Active(_))) {
             let tree = |view| twin_json(&Twin::build(&only, now, view))["tree"].clone();

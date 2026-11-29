@@ -1,0 +1,20 @@
+/* Atoshi Nord Frost theme (`atoshi theme nord`). */
+:root {
+  color-scheme: dark;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --bg: #242933;
+  --panel: #2e3440;
+  --fg: #eceff4;
+  --muted: #9aa5b8;
+  --line: #3b4252;
+  --cool: #5e81ac;   /* low confidence: glacier blue */
+  --warm: #ebcb8b;   /* high confidence: aurora gold */
+  --accent: #88c0d0; /* nord frost cyan */
+  --ok: #a3be8c;
+  --danger: #d08770;
+}
+
+.chip.on, .btn-primary, .msg-user {
+  color: #1d212a;
+}

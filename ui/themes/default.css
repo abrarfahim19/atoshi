@@ -4,6 +4,7 @@
    Required: --font --mono --bg --panel --fg --muted --line --cool --warm --accent
    Optional: --ok --danger (fall back to sensible defaults when missing). */
 :root {
+  color-scheme: light dark;
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   --bg: #f5f4f1;      /* app canvas */

@@ -1,0 +1,63 @@
+{
+  "repo_id": "abrarfahim19/atoshi-decision-v2-qwen3-1.7b-gguf",
+  "url": "https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-1.7b-gguf",
+  "student_name": "Qwen3-1.7B",
+  "slm_id": "f9577877-ceef-44a8-acd7-36333ceb4f52",
+  "dataset_id": "19f0a01f-e95c-407b-b327-8b00aae3cd5f",
+  "platform_metrics": {
+    "base": {
+      "rouge": 0.7125,
+      "binary": 0.7125,
+      "llm-as-a-judge": 0.7125,
+      "llm-as-a-judge-reference-free": 0.73125
+    },
+    "tuned": {
+      "rouge": 0.90625,
+      "binary": 0.90625,
+      "llm-as-a-judge": 0.90625,
+      "llm-as-a-judge-reference-free": 0.9375
+    }
+  },
+  "quant_evals": [
+    {
+      "gguf_name": "atoshi-decision-v2-qwen3-1.7b-q4_k_m.gguf",
+      "size_mb": 1056.1,
+      "accuracy": 0.9125,
+      "hits": 146,
+      "total": 160,
+      "slices": {
+        "agent_ask": {
+          "hits": 17,
+          "total": 17,
+          "acc": 1.0
+        },
+        "unknown_site": {
+          "hits": 19,
+          "total": 24,
+          "acc": 0.7917
+        },
+        "task_intent": {
+          "hits": 66,
+          "total": 72,
+          "acc": 0.9167
+        },
+        "unknown_app": {
+          "hits": 13,
+          "total": 16,
+          "acc": 0.8125
+        },
+        "personal_taste": {
+          "hits": 31,
+          "total": 31,
+          "acc": 1.0
+        }
+      },
+      "raw_ece": 0.0752,
+      "temperature": 2.5,
+      "calibrated_ece": 0.0355,
+      "median_ms": 302.8,
+      "p95_ms": 369.1,
+      "rss_mb": 1620.9
+    }
+  ]
+}

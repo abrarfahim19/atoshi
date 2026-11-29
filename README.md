@@ -1,126 +1,109 @@
+<div align="center">
+
 # Atoshi
 
-**Private, on-device Digital Twin for the AI Agent era — built in Rust, styled in plain HTML/CSS, and powered by a `610 MB` post-trained System-One Decision Model.**
+**Your private, on-device Digital Twin for macOS — powered by a post-trained `378 MB` local Decision Model.**
 
-Atoshi turns how you use your computer into structured meaning on your own machine: where your time goes, what concrete task you are doing (`Debugging`, `CodeReview`, `DeepReading`, `Writing`, `Research`, …), what holds your attention on X, and when you focus or take breaks. External AI Agents (Claude Code, Google Antigravity, Codex) can **Ask** your Twin to choose or rank options for you—only after you approve in Atoshi's native macOS prompt, and **they receive rounded totals and fixed labels only, never your URLs, window titles, or post text**.
+[![Version](https://img.shields.io/badge/release-v0.2.0-e8590c)](https://github.com/abrarfahim19/atoshi/releases)
+[![RAM](https://img.shields.io/badge/daemon_RAM-%E2%89%A4_15_MB-15803d)](#quickstart-macos)
+[![Models](https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-5_GGUF_Models-ffb000)](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf)
+[![License](https://img.shields.io/badge/license-MIT_%2F_Apache--2.0-blue)](#license)
 
----
+Atoshi turns how you use your Mac and browser into private, structured meaning—where your attention actually goes, when you hit deep focus vs. drift, and what holds your gaze on X—without recording keystrokes, screenshots, or page text. Chat with your Twin locally, control every tracked class in Settings, and let AI Agents (`Claude Code`, `Antigravity`, `Codex`) query you **only through native macOS consent prompts**.
 
-## Why Atoshi Is Built This Way
+</div>
 
-### 1. Why Rust (`≤ 15 MB` RAM · `≤ 0.2%` CPU · Mechanical Privacy)
-Always-on personal capture cannot run in Electron or Python: garbage-collection pauses drop OS event taps, and bloated runtimes drain laptop battery.
-- **Ultra-light native daemon:** Push-driven `NSWorkspace` / Accessibility / `CGEvent` counters use **`≤ 15 MB` RAM** and **`≤ 0.2%` active CPU** with zero screenshots and zero keystroke logging.
-- **Compile-time & CI-enforced privacy invariants:** [`crates/core/tests/invariants.rs`](crates/core/tests/invariants.rs) fails the build if `std::net` or any OS crate enters `atoshi-core`, or if raw `Signal`s ever touch [`store.rs`](crates/core/src/store.rs). Every daily file is AEAD-sealed with a key in your macOS Keychain.
-
-### 2. Why `610 MB` Local Post-Training (*"Time Can Be Traded; Privacy, RAM & Disk Cannot"*)
-Classifying a finished browsing Episode or answering an Agent `Ask` happens asynchronously on tab/focus transitions—trading **`131 ms`** instead of `1 ms` is invisible to the user, while keeping **100% of window titles on-device** in **`610 MB`** instead of a 15 GB local LLM or a cloud prompt:
-
-| Model / Tier | Footprint | Held-Out Accuracy (`120` rows) | Calibration (`ECE ↓`) | Median Latency | Mode |
-|---|---|---|---|---|---|
-| Tier-0 Static TSV Rules (`data/*.tsv`) | `< 200 KB` | **44.2%** (`53/120` on hard negatives) | 0.103 | `< 0.1 ms` | Offline |
-| Tier-1 `Model2Vec` (`potion-base-8M`) | **`30 MB`** (MIT) | Fast 350-topic embedding | — | **`< 1 ms`** | Offline |
-| Base `Qwen3-0.6B` (Pre-Distillation) | `596M` params | **22.5%** (`27/120`) | — | — | Baseline |
-| **Tier-2 Distil Labs `Qwen3-0.6B` (`M4`)** | **`610 MB` (`Q8_0` GGUF)** | **`93.3%` (`112/120`)** | **`0.037` (`T=1.80`)** | **`131 ms`** | **100% Offline (Apple Metal)** |
-| Frontier Teacher (`zai.glm-5.3`, 2-run mean) | Cloud Frontier | **94.6%** (`98.2%` gap closed) | — | — | Distillation Teacher |
-| **Google DeepMind `gemini-decision-1`** | `0 MB` local | Opt-in calibrated `choice` API | Native | `0` output tokens | Cloud Opt-In (`atoshi backend gemini`) |
-
-Full training logs, epoch-by-epoch loss/accuracy curves, and verification steps live in **[docs/MODEL_AND_VERIFICATION.md](docs/MODEL_AND_VERIFICATION.md)** and **[distil/runs/log.md](distil/runs/log.md)**.
-
-### 3. Why Zero-Framework HTML/CSS/SVG (`ui/`) — *1-Prompt UI Customization*
-The dashboard ([`ui/index.html`](ui/index.html)) uses **plain HTML, CSS variables, and inline SVG** with zero React/Vite build steps. Want a Cyberpunk HUD, Nord, or Retro CRT interface? Switch built-in themes instantly or ask any coding agent in one sentence:
-
-```sh
-target/release/atoshi theme cyberpunk
-target/release/atoshi page /tmp/cyberpunk-twin.html
-```
-
-### 4. AI-Native First: Build Custom App Sensors in 60 Seconds
-This repo ships with built-in skills in [`.agents/skills/`](.agents/skills/) (and symlinked [`.claude/skills/`](.claude/skills/)). Anyone ("John Doe") can open this repo in **Google Antigravity** or **Claude Code** and say:
-> *"Build me an Atoshi sensor for Obsidian (or Spotify / Figma / Neovim) so my Twin tracks my study vs writing sessions."*
-
-External adapters push structured JSON to `atoshi ingest` ([`adapters/`](adapters/)) without recompiling Rust, and automatically stop at the source whenever Atoshi is **Paused**. See **[docs/CUSTOM_USE_CASES.md](docs/CUSTOM_USE_CASES.md)**.
+<p align="center">
+  <img src="docs/assets/dashboard-overview.png" alt="Atoshi macOS Dashboard — Overview, Attention Tree, Ask Twin, X Mirror, Ledger & Settings" width="960">
+</p>
 
 ---
 
-## Run on macOS (3 Minutes — Human or AI Agent)
+## Base Model vs. Our Post-Trained Models
 
-> **Using an AI Agent?** Open this folder in Antigravity or Claude Code and say: *"Use `atoshi-setup-and-verify` to build, verify, and start Atoshi on my Mac."*
+Off-the-shelf small models fail on nuanced personal context (`20%–24%` accuracy on multi-step behavioural sequences and strict negative constraints). Instead of shipping a 15 GB local LLM or sending your window titles to the cloud, we post-trained **five small language models (`135M` → `1.7B`)** on `3,348` synthetic examples (**zero user telemetry**) using single-pass letter-logit readout (`max_tokens = 1`) and temperature calibration:
+
+<p align="center">
+  <img src="docs/assets/base-vs-atoshi-models.svg" alt="Untuned Base Model vs. Atoshi Post-Trained SLM Benchmark" width="960">
+</p>
+
+### Why `Qwen3-0.6B` (`378–610 MB`) Is the On-Device Sweet Spot
+
+Classifying a finished browsing session happens asynchronously in the background—trading **`84–126 ms`** of invisible compute saves **14+ GB of RAM and disk** while keeping raw titles 100% on your Mac:
+
+<p align="center">
+  <img src="docs/assets/pareto-frontier.svg" alt="On-Device Pareto Frontier: Disk Size, Speed & Accuracy on Apple M4 Metal" width="960">
+</p>
+
+| Model Tier | Disk Size | Untuned Base | **Atoshi Post-Trained** | Calibration (`ECE ↓`) | M4 Latency | Download (`GGUF` + `LoRA`) |
+|---|---:|---:|---:|---:|---:|---|
+| **Fast (`Qwen3-0.6B Q4_K_M`) ★** | **`378 MB`** | 24.4% | **`91.3%`** (`146/160`) | **`0.033`** (`T=1.85`) | **`84 ms` warm** (`122 ms` cold) | [Hugging Face](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf) |
+| **Balanced (`Qwen3-0.6B Q8_0`) ★** | **`610 MB`** | 24.4% | **`91.9%`** (`147/160` · `93.3%` v1) | **`0.033`** (`T=1.85`) | **`126 ms`** | [Hugging Face](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf) |
+| **Pro (`Qwen3-1.7B Q4_K_M`)** | `1.06 GB` | 71.3% | **`91.3%`** (`146/160`) | **`0.036`** (`T=2.50`) | `303 ms` | [Hugging Face](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-1.7b-gguf) |
+| **Cross-Family (`SmolLM2-1.7B`)** | `1.00 GB` | 21.9% | **`90.6%`** (`bf16`) / 70.0% (`Q4`) | `0.076` (`T=1.10`) | `353 ms` | [Hugging Face](https://huggingface.co/abrarfahim19/atoshi-decision-v2-smollm2-1.7b-gguf) |
+| **Cross-Family (`Llama-3.2-1B`)** | `1.2B` (`bf16`) | 20.0% | **`88.1%`** (`91.3%` judge) | — | — | Distil Verified |
+| **Nano (`SmolLM2-135M Q8_0`)** | **`138 MB`** | 1.3% | **`30.6%`** (`bf16`) / 22.5% (`Q8`) | `0.066` (`T=4.00`) | **`41 ms`** | [Hugging Face](https://huggingface.co/abrarfahim19/atoshi-decision-v2-smollm2-135m-gguf) |
+
+> **Key Takeaway:** Below `0.5B` (`135M`), 9-way shuffled option reasoning hits an attention cliff (`30.6%`). At **`Qwen3-0.6B` (`378–610 MB`)**, post-training crosses the phase transition to **`91.9%`** (**`100%` accuracy on Unknown Native Apps and Personal Taste**)—matching or beating `1.7B` models at **`2.4×` faster speed** with zero quantization drop.
+
+---
+
+## What You Get Out of the Box
+
+- **Ask Twin (Multi-Turn Chat + Live Charts):** Ask *"Where do I usually waste time?"*, *"What type of builder am I?"*, *"When am I most focused?"*, or push back with follow-ups. Every number, donut, rhythm chart, and focus gauge is computed deterministically from your sealed history—100% on-device by default, with optional BYOK support (`Gemini`, `Claude`, `OpenAI`, or any OpenAI-compatible endpoint) in **Settings**.
+- **Granular 28-Class Tracking Controls:** Toggle any Category (`Work`, `Social`, `Shopping`, `AI`, …), Task Intent (`Debugging`, `CodeReview`, `DeepReading`, …), or Activity on/off live in **Settings**—or apply one-click presets (`Track all`, `Work & study`, `Privacy strict`).
+- **Zero-Manual-Work Auto-Labeling:** OS lock screens (`loginwindow` / `ScreenSaver`) are filtered automatically, 120+ modern dev/AI/media apps are recognized instantly, and any brand-new app or site is classified once by your local model and cached.
+- **Consent-Gated MCP Bridge for AI Agents:** Connect Claude Code or any MCP client in one command. Agents receive rounded totals and option rankings only—never your URLs, authors, or page text—and every request is logged to a tamper-evident **Ledger**.
+- **Ultra-Light Native macOS Daemon + Instant Themes:** Uses **`≤ 15 MB` RAM** and **`≤ 0.2%` CPU**. Switch between `default`, `cyberpunk`, `nord`, and `terminal` themes—or customize the plain HTML/CSS UI in a single prompt with zero build step.
+
+---
+
+## Quickstart (macOS)
 
 ```sh
-# 1. Install Rust (if needed), fetch the 30 MB MIT topic model (+ optional 610 MB Decision GGUF), and build
-curl https://sh.rustup.rs -sSf | sh -s -- -y
+# 1. Fetch the 30 MB topic model + 610 MB post-trained Qwen3-0.6B GGUF, and build
 ./scripts/fetch-model.sh --all
 cargo build --release
 
-# 2. Run the automated verification suite (86 tests + privacy invariants + sandbox smoke)
-./scripts/verify.sh
+# 2. (Optional) Start the 100% offline Decision Model server (`brew install llama.cpp`)
+./distil/scripts/serve_offline.sh --tier fast   # 378 MB Q4_K_M (or omit --tier for 610 MB Q8_0)
 
-# 3. Connect the Brave Browser Sensor
-#    Open brave://extensions -> Enable Developer mode -> Load unpacked -> select ./extension
-target/release/atoshi install-native-host <your-extension-id>
+# 3. Connect the browser extension (load `./extension` unpacked in Brave/Chrome first)
+./target/release/atoshi install-native-host <your-extension-id>
 
-# 4. Launch Atoshi (◉ appears in your macOS menu bar)
-target/release/atoshi
+# 4. Launch Atoshi in your macOS menu bar (◉ → Open Twin)
+./target/release/atoshi
 ```
 
-### Optional: Enable the `93.3%` Offline Distil SLM or Google `gemini-decision-1`
-Prebuilt `Q8_0` GGUF + LoRA weights are hosted on Hugging Face at **[`abrarfahim19/atoshi-decision-qwen3-0.6b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-qwen3-0.6b-gguf)** (auto-downloaded if missing, zero Python/PyTorch needed):
-
-```sh
-# Option A: 100% Offline Distil Labs Qwen3-0.6B Q8_0 (requires `brew install llama.cpp`)
-./distil/scripts/serve_offline.sh
-target/release/atoshi backend distil
-
-# Option B: Google DeepMind Gemini Decision 1 (0 output tokens, titles redacted before call)
-export GEMINI_API_KEY="<your-key>"
-target/release/atoshi backend gemini
-```
-
----
-
-## CLI Reference
-
-| Command | What it does |
-|---|---|
-| `atoshi` | Starts the menu-bar app (Pause, Open Twin, Decision Model switch, Quit) |
-| `atoshi pause` / `resume` / `status` | Pause stops every Sensor (and external `ingest` adapters) at the source |
-| `atoshi ingest [json]` | Push privacy-safe Signals from external app/shell adapters ([`adapters/`](adapters/)) |
-| `atoshi theme [list \| default \| cyberpunk \| <file.css>]` | Switch dashboard CSS theme instantly |
-| `atoshi backend [status \| auto \| distil \| gemini \| embed]` | Inspect or switch the active Decision Model backend |
-| `atoshi decide --evidence <e> --question <q> <opt1> <opt2>...` | Run a single-pass calibrated System-One decision with probability bars |
-| `atoshi twin [--long] [--x]` | Print your Twin or X Mirror tree with Confidence warmth |
-| `atoshi ledger` | Inspect the hash-chained audit log of every Agent answer |
-| `atoshi page <file.html>` / `atoshi snapshot <out.png>` | Export or offscreen-render the dashboard |
-| `atoshi export <folder> [--domains] [--authors] [--private]` | Export sanitized markdown + JSONL for frontier models |
-
-### Connect Claude Code or Any MCP Agent
+### Connect Claude Code (MCP)
 ```sh
 claude mcp add atoshi -- "$PWD/target/release/atoshi" mcp
 ```
 
 ---
 
-## Repository Structure & Docs
+## CLI Cheat Sheet
 
-```text
-atoshi/
-├── crates/
-│   ├── core/            # OS-neutral Signal, EpisodeBuilder, DecisionModel, Twin, Grants, sealed Store
-│   ├── sensors-macos/   # macOS push Sensors (NSWorkspace, AXObserver, CGEvent counts, IOKit)
-│   ├── sensors-linux/   # Linux / Hyprland Sensor target (open contribution track!)
-│   └── atoshi/          # Native binary, Unix socket server, MCP bridge, menu bar, backends
-├── adapters/            # Drop-in external app/shell sensors (`zsh`, Obsidian/Spotify/Figma template)
-├── extension/           # Plain-JS Manifest V3 browser Sensor + x.com Mirror
-├── ui/                  # Zero-build HTML/CSS/SVG dashboard + `themes/{default,cyberpunk}.css`
-├── data/                # Editable TSV domain, URL, app, and topic rules
-├── distil/              # Distil Labs dataset, post-training logs/curves (93.3%), GGUF merge & calibration
-├── scripts/             # `verify.sh` automated verification suite & `fetch-model.sh`
-├── .agents/skills/      # AI-native skills (symlinked to `.claude/skills/`)
-└── docs/                # ADRs, research, MODEL_AND_VERIFICATION.md, CUSTOM_USE_CASES.md
-```
+| Command | Description |
+|---|---|
+| `atoshi` | Launch the native macOS menu-bar daemon (`◉`) |
+| `atoshi ui [--port 8787]` | Open the interactive Overview, Ask Twin & Settings dashboard in your browser |
+| `atoshi chat [--long] "<question>"` | Query your Twin from the terminal with deterministic evidence & next moves |
+| `atoshi ask "<question>" [opt1 opt2...]` | Rank movies, books, music, or custom choices from your Twin |
+| `atoshi settings [status \| enable \| disable \| preset]` | View or toggle tracked Categories, Intents, and Activities |
+| `atoshi provider [status \| local \| set \| test \| clear]` | Manage local SLM vs. optional BYOK cloud analyst keys |
+| `atoshi relabel` | Automatically classify any `Unclassified` apps/domains in your history |
+| `atoshi theme [default \| cyberpunk \| nord \| terminal]` | Switch dashboard themes instantly |
+| `atoshi pause` / `resume` / `status` | Pause switches every sensor and external adapter off at the source |
+| `atoshi export <folder>` | Export privacy-scrubbed Markdown + JSONL summaries |
 
-- **Verify everything in one command:** `./scripts/verify.sh`
-- **Contribute (Linux Hyprland, App Sensors, Firefox, Lenses):** [CONTRIBUTING.md](CONTRIBUTING.md)
-- **Architecture & Glossary:** [ARCHITECTURE.md](ARCHITECTURE.md) · [GLOSSARY.md](GLOSSARY.md) · [AGENTS.md](AGENTS.md)
-- **License:** MIT OR Apache-2.0 (`data/` files keep their respective upstream licenses).
+---
+
+## Docs & Contributing
+
+- **Training Curves, Calibration & Reproducibility:** [docs/MODEL_AND_VERIFICATION.md](docs/MODEL_AND_VERIFICATION.md) · [distil/runs/log.md](distil/runs/log.md)
+- **Custom Sensors & Themes in 60s:** [docs/CUSTOM_USE_CASES.md](docs/CUSTOM_USE_CASES.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [GLOSSARY.md](GLOSSARY.md)
+
+## License
+
+Dual-licensed under **MIT OR Apache-2.0**.

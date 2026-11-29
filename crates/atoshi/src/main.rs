@@ -18,7 +18,9 @@ mod ledger_cmd;
 mod mcp;
 #[cfg(target_os = "macos")]
 mod menubar;
+mod oracle;
 mod paths;
+mod relabel_cmd;
 mod relay;
 mod server;
 mod show;
@@ -37,7 +39,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atoshi_core::x::{XBatch, XLog, XPost};
 use atoshi_core::{Category, Episode, EpisodeBuilder, Intent, Record, Rules, Signal, SignalKind, Source, Store};
 
-const USAGE: &str = "usage: atoshi [pause | resume | status | settings [status|enable <Class>|disable <Class>|preset <name>] | provider [status|local|set <gemini|claude|openai|custom> --key <k> --accept-risk|test|clear] | chat [--long] <question> | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
+const USAGE: &str = "usage: atoshi [pause | resume | status | ui [--port 8787] | settings [status|enable <Class>|disable <Class>|preset <name>] | provider [status|local|set <gemini|claude|openai|custom> --key <k> --accept-risk|test|clear] | chat [--long] <question> | ask <question> [opt1 opt2...] | relabel | ingest [json] | theme [list|default|cyberpunk|nord|terminal|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
 
 /// How often presence is sampled and held Episodes are released (≤ 0.1 wakeups/s).
 const TICK: Duration = Duration::from_secs(10);
@@ -75,6 +77,10 @@ fn main() -> ExitCode {
         Some("settings") => ui_api::settings_cmd(&args[1..]),
         Some("provider") => cloud_chat::provider_cmd(&args[1..]),
         Some("chat" | "ask-twin") => ui_api::chat_cmd(&args[1..]),
+        Some("ui") => ui_api::ui_cmd(&args[1..]),
+        Some("ask") => oracle::ask_cmd(&args[1..]),
+        Some("seed-demo") => oracle::seed_demo(),
+        Some("relabel") => relabel_cmd::run(&args[1..]),
         Some("ingest") => relay::ingest(&args[1..]),
         Some("theme") => view::theme_cmd(&args[1..]),
         Some("backend") => decide_cmd::backend(&args[1..]),
@@ -290,13 +296,16 @@ impl Today {
         let now = SystemTime::now();
         let day = show::local_day(now);
         let settings = data::tracking_settings();
-        let attended = store
+        let mut recent_records = store
             .read(now - Duration::from_secs(86_400), now + Duration::from_secs(1))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        data::enrich_records(&mut recent_records);
+        let attended = recent_records
             .iter()
             .filter(|record| {
                 record.source == Source::Live
                     && show::local_day(record.episode.start) == day
+                    && !matches!(&record.episode.kind, atoshi_core::EpisodeKind::Active(p) if atoshi_core::labels::is_system_idle_app(&p.app_id, &p.app_name))
                     && settings.allows_record(record)
             })
             .map(|record| record.episode.metrics.attended)

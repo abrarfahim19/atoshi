@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, SystemTime};
 
 use crate::episode::EpisodeKind;
-use crate::labels::{Activity, Category, ContentType, Intent};
+use crate::labels::{Activity, Category, ContentType, Intent, is_system_idle_app};
 use crate::store::{Record, Source};
 
 /// Evidence at which Confidence reaches one half.
@@ -125,8 +125,10 @@ impl Twin {
         let mut intents: BTreeMap<Intent, f64> = BTreeMap::new();
         let mut activities: BTreeMap<Activity, f64> = BTreeMap::new();
         for record in &in_view {
-            if matches!(record.episode.kind, EpisodeKind::Break) {
-                continue;
+            match &record.episode.kind {
+                EpisodeKind::Break => continue,
+                EpisodeKind::Active(place) if is_system_idle_app(&place.app_id, &place.app_name) => continue,
+                EpisodeKind::Active(_) => {}
             }
             let decay = 0.5f64.powf(age(now, record).as_secs_f64() / 86_400.0 / view.half_life_days());
             let weight = seconds(record) * decay;

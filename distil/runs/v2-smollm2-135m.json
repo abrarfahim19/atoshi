@@ -1,0 +1,63 @@
+{
+  "repo_id": "abrarfahim19/atoshi-decision-v2-smollm2-135m-gguf",
+  "url": "https://huggingface.co/abrarfahim19/atoshi-decision-v2-smollm2-135m-gguf",
+  "student_name": "SmolLM2-135M-Instruct",
+  "slm_id": "077ba063-e589-40e9-ba98-03a470b363da",
+  "dataset_id": "19f0a01f-e95c-407b-b327-8b00aae3cd5f",
+  "platform_metrics": {
+    "base": {
+      "rouge": 0.0326853673,
+      "binary": 0.0125,
+      "llm-as-a-judge": 0.09375,
+      "llm-as-a-judge-reference-free": 0.14375
+    },
+    "tuned": {
+      "rouge": 0.30625,
+      "binary": 0.30625,
+      "llm-as-a-judge": 0.30625,
+      "llm-as-a-judge-reference-free": 0.33125
+    }
+  },
+  "quant_evals": [
+    {
+      "gguf_name": "atoshi-decision-v2-smollm2-135m-q8_0.gguf",
+      "size_mb": 138.1,
+      "accuracy": 0.225,
+      "hits": 36,
+      "total": 160,
+      "slices": {
+        "agent_ask": {
+          "hits": 6,
+          "total": 17,
+          "acc": 0.3529
+        },
+        "unknown_site": {
+          "hits": 5,
+          "total": 24,
+          "acc": 0.2083
+        },
+        "task_intent": {
+          "hits": 6,
+          "total": 72,
+          "acc": 0.0833
+        },
+        "unknown_app": {
+          "hits": 2,
+          "total": 16,
+          "acc": 0.125
+        },
+        "personal_taste": {
+          "hits": 17,
+          "total": 31,
+          "acc": 0.5484
+        }
+      },
+      "raw_ece": 0.2137,
+      "temperature": 4.0,
+      "calibrated_ece": 0.0664,
+      "median_ms": 40.6,
+      "p95_ms": 47.0,
+      "rss_mb": 319.4
+    }
+  ]
+}

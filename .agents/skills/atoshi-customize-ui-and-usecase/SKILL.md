@@ -19,12 +19,15 @@ Atoshi's dashboard (`ui/index.html`) uses **zero JS frameworks and zero build st
    - `--font` and `--mono`, plus any custom `.panel`, `h1`, `.bar .fill`, or background-grid CSS rules!
 2. **Apply & Preview Visually:**
    ```bash
-   # Apply built-in or custom CSS file immediately
-   target/release/atoshi theme ui/themes/cyberpunk.css
+   # Switch between built-in themes (`default`, `cyberpunk`, `nord`, `terminal`) or a custom CSS file
+   target/release/atoshi theme cyberpunk
 
-   # Export standalone HTML or render offscreen WebKit PNG to inspect visually
-   target/release/atoshi page /tmp/atoshi-preview.html
-   target/release/atoshi snapshot /tmp/atoshi-preview.png
+   # Launch live interactive Twin UI (with 'Ask Your Twin' movie/book/music inference & instant theme switcher)
+   target/release/atoshi ui
+
+   # Or seed an isolated demo Twin and render offscreen WebKit PNGs
+   ATOSHI_DATA_DIR=/tmp/atoshi-demo target/release/atoshi seed-demo
+   ATOSHI_DATA_DIR=/tmp/atoshi-demo target/release/atoshi snapshot /tmp/atoshi-preview.png
    ```
 
 ## Part B: Creating a Custom Use Case (Rules -> Distil Labs Fine-Tuning)

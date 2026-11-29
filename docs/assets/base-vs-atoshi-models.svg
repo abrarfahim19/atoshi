@@ -1,0 +1,134 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 556" width="960" height="556" role="img" aria-label="Untuned Base Models vs Atoshi Post-Trained Models Benchmark">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0f131b"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+    <linearGradient id="gradWinner" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#e8590c"/>
+      <stop offset="100%" stop-color="#ff922b"/>
+    </linearGradient>
+    <linearGradient id="gradTuned" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2b7fff"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", system-ui, sans-serif; }
+  </style>
+
+  <rect x="1" y="1" width="958" height="554" rx="16" fill="url(#bgGrad)" stroke="#242c3d" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" fill="#f0f6fc" font-size="19.5" font-weight="700" letter-spacing="-0.01em">Untuned Base Model vs. Atoshi Post-Trained SLM</text>
+  <text x="36" y="64" fill="#8b95a7" font-size="12.5">Held-out accuracy across 160 hard-negative Twin decisions (Task Intent · Unknown Apps &amp; Sites · Situational Ask · Personal Taste)</text>
+
+  <!-- Legend -->
+  <g transform="translate(36, 82)">
+    <rect x="0" y="2" width="12" height="12" rx="3" fill="#3a4559"/>
+    <text x="18" y="12" fill="#9aa5b8" font-size="12" font-weight="500">Untuned Base Model</text>
+
+    <rect x="164" y="2" width="12" height="12" rx="3" fill="url(#gradWinner)"/>
+    <text x="182" y="12" fill="#f0f6fc" font-size="12" font-weight="600">Atoshi Post-Trained (Sweet Spot ★)</text>
+
+    <rect x="418" y="2" width="12" height="12" rx="3" fill="url(#gradTuned)"/>
+    <text x="436" y="12" fill="#cbd5e1" font-size="12" font-weight="500">Atoshi Post-Trained (Scaling Study)</text>
+  </g>
+
+  <!-- Grid -->
+  <line x1="236.0" y1="134" x2="236.0" y2="482" stroke="#222938" stroke-width="1"/><text x="236.0" y="504" fill="#7d8799" font-size="11.5" font-weight="500" text-anchor="middle">0%</text><line x1="348.0" y1="134" x2="348.0" y2="482" stroke="#222938" stroke-width="1"/><text x="348.0" y="504" fill="#7d8799" font-size="11.5" font-weight="500" text-anchor="middle">20%</text><line x1="460.0" y1="134" x2="460.0" y2="482" stroke="#222938" stroke-width="1"/><text x="460.0" y="504" fill="#7d8799" font-size="11.5" font-weight="500" text-anchor="middle">40%</text><line x1="572.0" y1="134" x2="572.0" y2="482" stroke="#222938" stroke-width="1"/><text x="572.0" y="504" fill="#7d8799" font-size="11.5" font-weight="500" text-anchor="middle">60%</text><line x1="684.0" y1="134" x2="684.0" y2="482" stroke="#222938" stroke-width="1"/><text x="684.0" y="504" fill="#7d8799" font-size="11.5" font-weight="500" text-anchor="middle">80%</text><line x1="796.0" y1="134" x2="796.0" y2="482" stroke="#222938" stroke-width="1"/><text x="796.0" y="504" fill="#7d8799" font-size="11.5" font-weight="500" text-anchor="middle">100%</text>
+
+  <!-- Reference Lines -->
+  <line x1="491.4" y1="130" x2="491.4" y2="482" stroke="#64748b" stroke-width="1.3" stroke-dasharray="4 4"/>
+  <text x="491.4" y="122" fill="#94a3b8" font-size="11" font-weight="600" text-anchor="middle">Static Rules (45.6%)</text>
+
+  <line x1="775.3" y1="130" x2="775.3" y2="482" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="5 4"/>
+  <text x="775.3" y="122" fill="#4ade80" font-size="11" font-weight="700" text-anchor="middle">Frontier Teacher GLM-5.3 (96.3%)</text>
+
+  <!-- Model Rows -->
+  
+        <rect x="20" y="141" width="920" height="56" rx="10" fill="#161b26" stroke="#2d3648" stroke-width="1"/>
+        <text x="220" y="164" fill="#ffffff" font-size="13.5" font-weight="700" text-anchor="end">Qwen3-0.6B ★</text>
+        <text x="220" y="181" fill="#8490a3" font-size="11" font-weight="400" text-anchor="end">378 MB Q4 · 610 MB Q8 (Sweet Spot)</text>
+
+        <!-- Untuned Base Bar -->
+        <rect x="236" y="152" width="136.6" height="14" rx="4" fill="#3a4559"/>
+        <text x="379.6" y="163" fill="#9aa5b8" font-size="11.5" font-weight="600">24.4%</text>
+
+        <!-- Post-Trained Atoshi Bar -->
+        <rect x="236" y="170" width="514.6" height="16" rx="4" fill="url(#gradWinner)"/>
+        <text x="758.6" y="182" fill="#f0f6fc" font-size="12.5" font-weight="700">91.9%</text>
+
+        <!-- Gain Pill -->
+        <rect x="806.6" y="169" width="58" height="18" rx="9" fill="#2b1c14" stroke="#ff7a2e" stroke-width="1"/>
+        <text x="835.6" y="181.5" fill="#ff9b5e" font-size="10.5" font-weight="700" text-anchor="middle">+67.5%</text>
+        
+        
+        <text x="220" y="230" fill="#e6edf3" font-size="13.5" font-weight="700" text-anchor="end">Qwen3-1.7B</text>
+        <text x="220" y="247" fill="#8490a3" font-size="11" font-weight="400" text-anchor="end">1.06 GB Q4_K_M · Pro Local Tier</text>
+
+        <!-- Untuned Base Bar -->
+        <rect x="236" y="218" width="399.3" height="14" rx="4" fill="#3a4559"/>
+        <text x="642.3" y="229" fill="#9aa5b8" font-size="11.5" font-weight="600">71.3%</text>
+
+        <!-- Post-Trained Atoshi Bar -->
+        <rect x="236" y="236" width="511.3" height="16" rx="4" fill="url(#gradTuned)"/>
+        <text x="755.3" y="248" fill="#f0f6fc" font-size="12.5" font-weight="700">91.3%</text>
+
+        <!-- Gain Pill -->
+        <rect x="803.3" y="235" width="58" height="18" rx="9" fill="#182232" stroke="#2f4363" stroke-width="1"/>
+        <text x="832.3" y="247.5" fill="#8ab4f8" font-size="10.5" font-weight="700" text-anchor="middle">+20.0%</text>
+        
+        
+        <text x="220" y="296" fill="#e6edf3" font-size="13.5" font-weight="700" text-anchor="end">SmolLM2-1.7B</text>
+        <text x="220" y="313" fill="#8490a3" font-size="11" font-weight="400" text-anchor="end">1.7B Apache-2.0 · Cross-Family</text>
+
+        <!-- Untuned Base Bar -->
+        <rect x="236" y="284" width="122.6" height="14" rx="4" fill="#3a4559"/>
+        <text x="365.6" y="295" fill="#9aa5b8" font-size="11.5" font-weight="600">21.9%</text>
+
+        <!-- Post-Trained Atoshi Bar -->
+        <rect x="236" y="302" width="507.4" height="16" rx="4" fill="url(#gradTuned)"/>
+        <text x="751.4" y="314" fill="#f0f6fc" font-size="12.5" font-weight="700">90.6%</text>
+
+        <!-- Gain Pill -->
+        <rect x="799.4" y="301" width="58" height="18" rx="9" fill="#182232" stroke="#2f4363" stroke-width="1"/>
+        <text x="828.4" y="313.5" fill="#8ab4f8" font-size="10.5" font-weight="700" text-anchor="middle">+68.7%</text>
+        
+        
+        <text x="220" y="362" fill="#e6edf3" font-size="13.5" font-weight="700" text-anchor="end">Llama-3.2-1B</text>
+        <text x="220" y="379" fill="#8490a3" font-size="11" font-weight="400" text-anchor="end">1.2B Meta · Cross-Family</text>
+
+        <!-- Untuned Base Bar -->
+        <rect x="236" y="350" width="112.0" height="14" rx="4" fill="#3a4559"/>
+        <text x="355.0" y="361" fill="#9aa5b8" font-size="11.5" font-weight="600">20.0%</text>
+
+        <!-- Post-Trained Atoshi Bar -->
+        <rect x="236" y="368" width="493.4" height="16" rx="4" fill="url(#gradTuned)"/>
+        <text x="737.4" y="380" fill="#f0f6fc" font-size="12.5" font-weight="700">88.1%</text>
+
+        <!-- Gain Pill -->
+        <rect x="785.4" y="367" width="58" height="18" rx="9" fill="#182232" stroke="#2f4363" stroke-width="1"/>
+        <text x="814.4" y="379.5" fill="#8ab4f8" font-size="10.5" font-weight="700" text-anchor="middle">+68.1%</text>
+        
+        
+        <text x="220" y="428" fill="#e6edf3" font-size="13.5" font-weight="700" text-anchor="end">SmolLM2-135M</text>
+        <text x="220" y="445" fill="#8490a3" font-size="11" font-weight="400" text-anchor="end">138 MB Q8_0 · Sub-200M Edge Cliff</text>
+
+        <!-- Untuned Base Bar -->
+        <rect x="236" y="416" width="7.3" height="14" rx="4" fill="#3a4559"/>
+        <text x="250.3" y="427" fill="#9aa5b8" font-size="11.5" font-weight="600">1.3%</text>
+
+        <!-- Post-Trained Atoshi Bar -->
+        <rect x="236" y="434" width="171.4" height="16" rx="4" fill="url(#gradTuned)"/>
+        <text x="415.4" y="446" fill="#f0f6fc" font-size="12.5" font-weight="700">30.6%</text>
+
+        <!-- Gain Pill -->
+        <rect x="463.4" y="433" width="58" height="18" rx="9" fill="#182232" stroke="#2f4363" stroke-width="1"/>
+        <text x="492.4" y="445.5" fill="#8ab4f8" font-size="10.5" font-weight="700" text-anchor="middle">+29.3%</text>
+        
+
+  <!-- Footer -->
+  <text x="36" y="534" fill="#6e788a" font-size="11">Distilled from 3,348 synthetic examples (zero user telemetry) · Single-pass letter-logit readout (max_tokens=1) · Calibrated ECE = 0.033</text>
+</svg>
