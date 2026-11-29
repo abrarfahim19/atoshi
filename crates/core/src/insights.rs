@@ -137,6 +137,7 @@ pub struct ChatTurn {
 #[derive(Debug, Clone)]
 pub struct AnalysisResponse {
     pub lens: QueryLens,
+    pub style: &'static str,
     pub diagnosis: String,
     pub confidence_pct: u8,
     pub headline: String,
@@ -151,6 +152,7 @@ impl AnalysisResponse {
     pub fn to_json(&self) -> Value {
         json!({
             "lens": self.lens.title(),
+            "style": self.style,
             "diagnosis": self.diagnosis,
             "confidence_pct": self.confidence_pct,
             "headline": self.headline,
@@ -969,15 +971,28 @@ impl TwinDigest {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DialogueAct {
+    Greeting,
+    Ack,
+    Help,
+    Challenge,
+    DrillDown,
+    EntityLookup,
+    OffTopic,
+    Report,
+}
+
 /// Evaluates a user's question against `TwinDigest` using the calibrated `DecisionModel`
-/// for query routing and behavioural hypothesis scoring, returning a 100% deterministic,
-/// non-BS personalized answer.
+/// for dialogue-act classification, query routing, and behavioural hypothesis scoring,
+/// returning a deterministic, natural, non-BS personalized answer.
 pub fn analyze_question(decider: &dyn DecisionModel, digest: &TwinDigest, question: &str) -> AnalysisResponse {
     analyze_question_with_history(decider, digest, question, &[])
 }
 
-/// Multi-turn variant of `analyze_question` that preserves conversational context
-/// (resolving follow-ups like "how do I fix that?", "why at night?", "tell me more").
+/// Multi-turn variant of `analyze_question` that understands natural dialogue turns
+/// ("hi", "are you sure?", "why?", "tell me more", "what about Antigravity?", "thanks")
+/// while keeping every quantitative claim 100% deterministic and grounded in `TwinDigest`.
 pub fn analyze_question_with_history(
     decider: &dyn DecisionModel,
     digest: &TwinDigest,
@@ -986,28 +1001,52 @@ pub fn analyze_question_with_history(
 ) -> AnalysisResponse {
     let q_trimmed = question.trim();
     let prev_lens = last_lens_from_history(history);
+    let act = classify_dialogue_act(decider, digest, q_trimmed, history, prev_lens);
+
+    match act {
+        DialogueAct::Greeting => return build_greeting_response(digest, history),
+        DialogueAct::Ack => return build_ack_response(digest, prev_lens),
+        DialogueAct::Help => return build_help_response(digest),
+        DialogueAct::OffTopic => return build_offtopic_response(digest),
+        _ => {}
+    }
+
     let follow_up_context = build_follow_up_context(history, q_trimmed);
     let lens = route_question_with_history(decider, q_trimmed, prev_lens);
 
     if digest.total_attended_secs < 5.0 {
         return AnalysisResponse {
             lens,
-            diagnosis: "Cold Start · Awaiting Tracked Episodes".into(),
+            style: "chat",
+            diagnosis: "Awaiting Tracked Episodes".into(),
             confidence_pct: 0,
-            headline: "Atoshi does not have enough tracked activity yet to give you a real data-backed answer."
+            headline: "I don't have enough tracked activity yet to give you a real data-backed answer."
                 .into(),
             slm_note: None,
             evidence: vec![
                 "0m of active attended history is currently in view (or matching classes are toggled off in Settings)."
                     .into(),
-                "Switch between a couple of apps or browse for a few minutes (or run History Backfill in the Brave extension), then ask again.".into(),
+                "Use your Mac normally for 10–15 minutes or run History Backfill in the Brave extension, then ask again.".into(),
             ],
             actions: vec![
-                "Keep Atoshi unpaused while you work normally for 15–30 minutes so focus runs, Task Intents, and check loops materialize.".into(),
+                "Check that Atoshi is unpaused in the menu bar and the classes you want tracked are enabled in Settings.".into(),
             ],
             visuals: Vec::new(),
-            follow_ups: Vec::new(),
+            follow_ups: vec!["What can you analyze once data is tracked?".into()],
         };
+    }
+
+    match act {
+        DialogueAct::Challenge => return build_challenge_response(digest, prev_lens),
+        DialogueAct::DrillDown => {
+            return build_drilldown_response(digest, prev_lens.unwrap_or(lens));
+        }
+        DialogueAct::EntityLookup => {
+            if let Some(resp) = build_entity_lookup_response(digest, q_trimmed) {
+                return resp;
+            }
+        }
+        _ => {}
     }
 
     let combined_for_spotlight = if let Some(ctx) = &follow_up_context {
@@ -1037,14 +1076,6 @@ pub fn analyze_question_with_history(
     if let Some(spot) = spotlight.take() {
         response.evidence.insert(0, spot);
     }
-    if let Some(prev) = prev_lens
-        && is_follow_up_phrase(q_trimmed)
-    {
-        response.evidence.insert(
-            0,
-            format!("Continuing from your previous {} turn.", prev.title()),
-        );
-    }
     if digest.confidence < 0.45 {
         response.evidence.push(format!(
             "Sample size note: based on {} across {} episodes ({:.0}% evidence confidence) — patterns sharpen further after ~1–2 hours of live use.",
@@ -1054,6 +1085,685 @@ pub fn analyze_question_with_history(
         ));
     }
     response
+}
+
+fn normalize_utterance(s: &str) -> String {
+    s.trim()
+        .to_ascii_lowercase()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c.is_ascii_whitespace() || c == '\'' { c } else { ' ' })
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn classify_dialogue_act(
+    decider: &dyn DecisionModel,
+    digest: &TwinDigest,
+    question: &str,
+    history: &[ChatTurn],
+    prev_lens: Option<QueryLens>,
+) -> DialogueAct {
+    let norm = normalize_utterance(question);
+    let words: Vec<&str> = norm.split_whitespace().collect();
+    let word_count = words.len();
+
+    // 1. Short / clear greetings ("hi", "hey", "hello there", "good morning", "how are you")
+    const GREETINGS: &[&str] = &[
+        "hi", "hey", "hello", "yo", "sup", "hiya", "hola", "salam", "howdy",
+        "hi there", "hey there", "hello there", "good morning", "good afternoon",
+        "good evening", "how are you", "how r u", "whats up", "what's up", "what is up",
+    ];
+    if GREETINGS.contains(&norm.as_str())
+        || (word_count <= 3 && words.first().is_some_and(|w| matches!(*w, "hi" | "hey" | "hello" | "yo" | "sup")))
+    {
+        return DialogueAct::Greeting;
+    }
+
+    // 2. Short acknowledgements / closings ("thanks", "ok", "got it", "cool", "makes sense")
+    const ACKS: &[&str] = &[
+        "ok", "okay", "k", "kk", "cool", "nice", "great", "awesome", "sweet", "alright",
+        "thanks", "thank you", "thx", "ty", "got it", "makes sense", "sounds good",
+        "understood", "fair enough", "good to know", "bye", "goodbye", "see ya", "perfect",
+    ];
+    if ACKS.contains(&norm.as_str())
+        || (word_count <= 4 && (norm.starts_with("thanks") || norm.starts_with("thank you")))
+    {
+        return DialogueAct::Ack;
+    }
+
+    // 3. Help / capability questions
+    if contains_any(
+        &norm,
+        &[
+            "what can you do", "what can i ask", "how do you work", "who are you",
+            "what are you", "help me use", "capabilities",
+        ],
+    ) || norm == "help"
+    {
+        return DialogueAct::Help;
+    }
+
+    // 4. Challenge / skepticism / verification ("are you sure?", "really?", "prove it", "how do you know?")
+    if contains_any(
+        &norm,
+        &[
+            "are you sure", "you sure", "r u sure", "really", "for real", "prove it",
+            "show proof", "how do you know", "why do you say", "is that accurate",
+            "is that true", "is that right", "that right", "doubt", "no way",
+            "seriously", "dont believe", "don't believe", "bullshit", "not true",
+            "are u sure", "confident", "how sure", "wait what", "seems wrong",
+            "doesn't seem right", "doesnt seem right", "accurate",
+        ],
+    ) {
+        return DialogueAct::Challenge;
+    }
+
+    // 5. Clear off-topic cues before generic words like "today"
+    if contains_any(
+        &norm,
+        &[
+            "weather", "forecast", "tell me a joke", "write a python", "write code",
+            "capital of", "recipe for", "stock price", "bitcoin price", "translate",
+            "who won", "president of",
+        ],
+    ) {
+        return DialogueAct::OffTopic;
+    }
+
+    // 6. Explicit analytical report intent (always runs the deterministic structured report)
+    if has_explicit_report_cue(&norm) {
+        return DialogueAct::Report;
+    }
+
+    // 7. Direct entity question ("what about Antigravity?", "how much time on Terminal?", "tell me about x.com")
+    if find_matching_entity_name(digest, question).is_some() {
+        return DialogueAct::EntityLookup;
+    }
+
+    // 8. Conversational drill-down when following up on an earlier turn ("why?", "tell me more", "explain that")
+    if prev_lens.is_some()
+        && (matches!(norm.as_str(), "why" | "how" | "more" | "and" | "so" | "really" | "what else" | "go on")
+            || contains_any(
+                &norm,
+                &[
+                    "tell me more", "explain", "break that down", "break it down",
+                    "dig deeper", "go deeper", "elaborate", "expand on", "why does that",
+                    "why is that", "why though", "what about the first", "first one",
+                    "second one", "more detail", "more details", "show me more",
+                ],
+            ))
+    {
+        return DialogueAct::DrillDown;
+    }
+
+    // 9. Ambiguous utterance: ask the calibrated SemIf DecisionModel (Qwen3-0.6B)
+    //    what the user actually wants in this dialogue turn!
+    let prior_summary = history
+        .iter()
+        .rev()
+        .find(|t| t.role == "assistant")
+        .map(|t| {
+            let l = t.lens.as_deref().unwrap_or("Chat");
+            format!("prior_lens={l} prior_reply=\"{}\"", t.content.chars().take(120).collect::<String>())
+        })
+        .unwrap_or_else(|| "prior_turn=none".into());
+    let state = format!("user_message=\"{}\" {prior_summary}", question.chars().take(180).collect::<String>());
+    let options = [
+        "Greeting: casual hello, greeting, or small-talk opener",
+        "Challenge: questioning accuracy, asking 'are you sure', or requesting proof for the previous claim",
+        "DrillDown: short follow-up asking why, more detail, or deeper explanation of the previous turn",
+        "Report: genuine question about the user's tracked computer activity, time use, focus, habits, or persona",
+        "Ack: short acknowledgement, thanks, agreement, or wrapping up",
+        "OffTopic: unrelated general knowledge, weather, jokes, or coding request outside their tracked computer activity",
+    ];
+    let probs = decider.decide(
+        &state,
+        "Which conversational intent best matches what the user wants in this turn?",
+        &options,
+    );
+    let best = probs
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .map(|(idx, &p)| (idx, p))
+        .unwrap_or((3, 0.5));
+    match best.0 {
+        0 if best.1 >= 0.45 => DialogueAct::Greeting,
+        1 if best.1 >= 0.45 => DialogueAct::Challenge,
+        2 if best.1 >= 0.45 && prev_lens.is_some() => DialogueAct::DrillDown,
+        4 if best.1 >= 0.45 => DialogueAct::Ack,
+        5 if best.1 >= 0.55 => DialogueAct::OffTopic,
+        _ => DialogueAct::Report,
+    }
+}
+
+fn has_explicit_report_cue(q: &str) -> bool {
+    contains_any(
+        q,
+        &[
+            "waste", "wasting", "distract", "doomscroll", "procrastinat", "time sink",
+            "lose time", "losing time", "leak", "bad habit", "scrolling", "cut down",
+            "invest", "efficient", "improve", "optimize", "better use", "more productive",
+            "what can i do", "what should i do", "advice", "fix my", "fix it", "fix that",
+            "reclaim", "save time", "schedule", "blind spot", "how do i",
+            "focus", "attention", "stamina", "when am i", "best hour", "peak hour",
+            "time of day", "rhythm", "break", "context switch", "at night", "morning",
+            "afternoon", "evening", "trigger", "recheck", "re check", "checks",
+            "type of person", "type of a person", "kind of person", "who am i", "what am i",
+            "describe me", "personality", "archetype", "my profile", "about me",
+            "topic", "taste", "interest", "curious", "subject", "study",
+            "reading about", "x mirror", "twitter", "on x",
+            "summary", "overview", "my day", "today", "how much time", "my stats", "my data",
+        ],
+    )
+}
+
+fn find_matching_entity_name(d: &TwinDigest, question: &str) -> Option<String> {
+    let q = question.to_ascii_lowercase();
+    for src in &d.all_sources {
+        let key = src.name.to_ascii_lowercase();
+        if key.len() >= 3 && q.contains(&key) {
+            return Some(src.name.clone());
+        }
+    }
+    for (cat, _, _) in &d.categories {
+        let key = cat.name().to_ascii_lowercase();
+        if key.len() >= 4 && q.contains(&key) {
+            return Some(cat.name().to_string());
+        }
+    }
+    None
+}
+
+fn build_greeting_response(d: &TwinDigest, history: &[ChatTurn]) -> AnalysisResponse {
+    let deep_pct = pct(d.deep_secs, d.total_attended_secs);
+    let waste_pct = pct(d.waste_secs, d.total_attended_secs);
+    let headline = if d.total_attended_secs < 5.0 {
+        "Hey! I'm your local Atoshi Twin. I don't have tracked episodes in view yet — use your Mac normally for a few minutes (or backfill browser history in the Brave extension) and ask me anything about your focus or habits.".into()
+    } else if !history.is_empty() {
+        format!(
+            "Hey again! Still here with your live Twin (**{}** tracked · **{}%** deep focus, **{}%** drift). What do you want to explore next?",
+            fmt_dur(d.total_attended_secs),
+            deep_pct,
+            waste_pct
+        )
+    } else {
+        format!(
+            "Hey! I'm your local Atoshi Twin — watching **{}** of tracked activity right now (**{}%** deep focus, **{}%** passive drift). What do you want to dig into?",
+            fmt_dur(d.total_attended_secs),
+            deep_pct,
+            waste_pct
+        )
+    };
+    AnalysisResponse {
+        lens: QueryLens::Overview,
+        style: "chat",
+        diagnosis: "Local Twin Chat".into(),
+        confidence_pct: (d.confidence * 100.0).round() as u8,
+        headline,
+        slm_note: None,
+        evidence: Vec::new(),
+        actions: Vec::new(),
+        visuals: Vec::new(),
+        follow_ups: vec![
+            "Where do I usually waste my time on?".into(),
+            "What type of a person am I?".into(),
+            "When am I most focused vs most distracted?".into(),
+        ],
+    }
+}
+
+fn build_ack_response(d: &TwinDigest, prev_lens: Option<QueryLens>) -> AnalysisResponse {
+    let next_hint = match prev_lens {
+        Some(QueryLens::TimeWaste) => "Want to turn that into a concrete daily focus schedule, or inspect your peak hours next?",
+        Some(QueryLens::Persona) => "Want to look at your biggest blind spot, or check where time leaks right now?",
+        Some(QueryLens::Optimization) => "Your Twin updates live as you work — come back after a focus block to see if your median run moves up.",
+        _ => "Ask anytime — you can check any specific app, audit distractions, or test a follow-up question.",
+    };
+    AnalysisResponse {
+        lens: prev_lens.unwrap_or(QueryLens::Overview),
+        style: "chat",
+        diagnosis: "Continuing Chat".into(),
+        confidence_pct: (d.confidence * 100.0).round() as u8,
+        headline: format!("Got it! {next_hint}"),
+        slm_note: None,
+        evidence: Vec::new(),
+        actions: Vec::new(),
+        visuals: Vec::new(),
+        follow_ups: d.suggest_follow_ups(prev_lens.unwrap_or(QueryLens::Overview)),
+    }
+}
+
+fn build_help_response(d: &TwinDigest) -> AnalysisResponse {
+    AnalysisResponse {
+        lens: QueryLens::Overview,
+        style: "chat",
+        diagnosis: "How Ask Twin Works".into(),
+        confidence_pct: (d.confidence * 100.0).round() as u8,
+        headline: "I read your sealed on-device Episodes and answer questions directly from your real numbers — no generic productivity filler. Ask about **time sinks**, **what type of person you are**, **focus stamina & peak hours**, **specific apps/sites**, or push back with **\"are you sure?\"** / **\"why?\"** to inspect the raw proof.".into(),
+        slm_note: Some("Running 100% offline on Atoshi's Local SLM. If you want open-ended general chat + Twin analysis together, you can optionally connect Gemini, Claude, or ChatGPT in Settings.".into()),
+        evidence: Vec::new(),
+        actions: Vec::new(),
+        visuals: Vec::new(),
+        follow_ups: vec![
+            "Where do I usually waste my time on?".into(),
+            "What type of a person am I?".into(),
+            "What can I do to invest my time more efficiently?".into(),
+        ],
+    }
+}
+
+fn build_offtopic_response(d: &TwinDigest) -> AnalysisResponse {
+    AnalysisResponse {
+        lens: QueryLens::Overview,
+        style: "chat",
+        diagnosis: "Scoped to Your Twin".into(),
+        confidence_pct: (d.confidence * 100.0).round() as u8,
+        headline: "I'm Atoshi's local **0.6B Twin analyst** — I'm built strictly to inspect your on-device activity, focus runs, apps, and habits rather than general web trivia or code generation.".into(),
+        slm_note: Some("Ask me about your tracked time, distractions, rhythm, or any app you've used — or connect Gemini, Claude, or ChatGPT in Settings if you want a general-purpose cloud model.".into()),
+        evidence: Vec::new(),
+        actions: Vec::new(),
+        visuals: Vec::new(),
+        follow_ups: vec![
+            "Where do I usually waste my time on?".into(),
+            "How much time did I spend focused today?".into(),
+        ],
+    }
+}
+
+/// Directly answers skeptical pushback ("are you sure?", "really?", "prove it", "how do you know?")
+/// by citing exact episode counts, sample confidence, receipts for the previous claim, and honest blind spots.
+fn build_challenge_response(d: &TwinDigest, prev_lens: Option<QueryLens>) -> AnalysisResponse {
+    let conf_pct = (d.confidence * 100.0).round() as u8;
+    let total_eps = d.live_episodes + d.backfill_episodes;
+    let lens = prev_lens.unwrap_or(QueryLens::Overview);
+
+    let receipt = match lens {
+        QueryLens::TimeWaste => {
+            if let Some(top) = d.top_waste_sources.first() {
+                format!(
+                    "Specifically, I logged **{} episodes** on **{}** totaling **{}** (`{}`), plus **{}** total `<30s` rapid re-checks across apps.",
+                    top.episodes,
+                    top.name,
+                    fmt_dur(top.secs),
+                    top.primary_intent.map(|i| i.name()).unwrap_or("passive"),
+                    d.checks_count
+                )
+            } else {
+                format!(
+                    "Specifically, passive feed drift is only **{}** ({}% of {}), while rapid `<30s` app re-checks happened **{} times**.",
+                    fmt_dur(d.waste_secs),
+                    pct(d.waste_secs, d.total_attended_secs),
+                    fmt_dur(d.total_attended_secs),
+                    d.checks_count
+                )
+            }
+        }
+        QueryLens::Persona => {
+            let anchors: Vec<String> = d
+                .top_deep_sources
+                .iter()
+                .take(3)
+                .map(|s| format!("{} ({})", s.name, fmt_dur(s.secs)))
+                .collect();
+            format!(
+                "That archetype comes directly from **{}%** deep/intentional time ({}) anchored in **{}**, a **{}** median focus run (peak **{}**), and **{:.0} keys/min** active output.",
+                pct(d.deep_secs, d.total_attended_secs),
+                fmt_dur(d.deep_secs),
+                if anchors.is_empty() { "your active tools".into() } else { anchors.join(", ") },
+                fmt_dur(d.focus_median_secs),
+                fmt_dur(d.focus_longest_secs),
+                d.keys_per_active_min
+            )
+        }
+        QueryLens::FocusRhythm | QueryLens::Optimization => format!(
+            "That comes directly from your **{}** median run vs. **{}** longest run, **{}** recorded breaks, **{}** `<30s` checks, and peak output during **{}**.",
+            fmt_dur(d.focus_median_secs),
+            fmt_dur(d.focus_longest_secs),
+            d.breaks_count,
+            d.checks_count,
+            d.peak_focus_window.unwrap_or("your active sessions")
+        ),
+        _ => format!(
+            "Every number comes straight from **{}** live episodes{} across **{}** tracked time ({}% deep vs. {}% passive drift).",
+            d.live_episodes,
+            if d.backfill_episodes > 0 { format!(" + {} backfilled", d.backfill_episodes) } else { String::new() },
+            fmt_dur(d.total_attended_secs),
+            pct(d.deep_secs, d.total_attended_secs),
+            pct(d.waste_secs, d.total_attended_secs),
+        ),
+    };
+
+    let caveat = if d.active_days <= 2 || d.total_attended_secs < 7200.0 {
+        format!(
+            "Honest caveat: your sample is still compact ({} across {} day{}), so longer-term patterns will sharpen as you log more days. Also, phone usage, off-Mac breaks, and any classes muted in Settings aren't counted.",
+            fmt_dur(d.total_attended_secs),
+            d.active_days.max(1),
+            if d.active_days <= 1 { "" } else { "s" }
+        )
+    } else {
+        "Honest caveat: Atoshi only sees attended time on this Mac in enabled Settings classes — phone distractions, offline meetings, or muted categories aren't included.".into()
+    };
+
+    let mut evidence = vec![
+        format!(
+            "Data sample: {} live episodes{} across {} day{} ({} attended · {}% sample confidence).",
+            d.live_episodes,
+            if d.backfill_episodes > 0 { format!(" + {} backfill", d.backfill_episodes) } else { String::new() },
+            d.active_days.max(1),
+            if d.active_days <= 1 { "" } else { "s" },
+            fmt_dur(d.total_attended_secs),
+            conf_pct
+        ),
+        caveat,
+    ];
+    if let Some(sw) = d.switch_triggers.first() {
+        evidence.push(format!(
+            "Direct transition observed: {} → {} within 60s ({}×).",
+            sw.from, sw.to, sw.count
+        ));
+    }
+
+    let gauge = json!({
+        "type": "gauge",
+        "title": "Evidence Confidence & Sample Depth",
+        "left_label": "Episodes Logged",
+        "left_value": format!("{total_eps}"),
+        "right_label": "Confidence",
+        "right_value": format!("{conf_pct}%"),
+        "fill_pct": conf_pct.clamp(8, 100),
+        "note": format!("{} attended across {} day{} · live + browser sensors", fmt_dur(d.total_attended_secs), d.active_days.max(1), if d.active_days <= 1 { "" } else { "s" }),
+    });
+
+    AnalysisResponse {
+        lens,
+        style: "chat",
+        diagnosis: format!("Confidence Check · {conf_pct}% on {total_eps} Episodes"),
+        confidence_pct: conf_pct,
+        headline: format!("Fair question — here's how solid that call is: {receipt}"),
+        slm_note: None,
+        evidence,
+        actions: Vec::new(),
+        visuals: vec![gauge],
+        follow_ups: vec![
+            "Break that down in more detail".into(),
+            "Which hours of the day am I most focused vs distracted?".into(),
+            "What is the single best change I should make?".into(),
+        ],
+    }
+}
+
+/// Goes one layer deeper on the previous turn instead of repeating the same summary.
+fn build_drilldown_response(d: &TwinDigest, prev_lens: QueryLens) -> AnalysisResponse {
+    let conf_pct = (d.confidence * 100.0).round() as u8;
+    match prev_lens {
+        QueryLens::TimeWaste => {
+            let mut evidence = Vec::new();
+            if !d.top_checked_sites.is_empty() {
+                let list: Vec<String> = d.top_checked_sites.iter().map(|(s, c)| format!("{s} ({c}×)")).collect();
+                evidence.push(format!("Where rapid <30s re-checks cluster: {}.", list.join(", ")));
+            }
+            if !d.switch_triggers.is_empty() {
+                let sw: Vec<String> = d
+                    .switch_triggers
+                    .iter()
+                    .map(|t| format!("{} → {} ({}×)", t.from, t.to, t.count))
+                    .collect();
+                evidence.push(format!("Exact deep-to-drift switch reflexes (<60s): {}.", sw.join(" · ")));
+            }
+            for w in d.windows.iter().filter(|w| w.attended_secs >= 15.0) {
+                evidence.push(format!(
+                    "{}: {} total ({}% deep · {}% passive drift).",
+                    w.label,
+                    fmt_dur(w.attended_secs),
+                    pct(w.deep_secs, w.attended_secs),
+                    pct(w.waste_secs, w.attended_secs)
+                ));
+            }
+            if d.x_viewable_posts > 0 {
+                evidence.push(format!(
+                    "X Mirror detail: {} viewable posts, {:.0}% skimmed past in <1s.",
+                    d.x_viewable_posts,
+                    d.x_skim_share * 100.0
+                ));
+            }
+            let headline = format!(
+                "Going one level deeper on your attention leaks: your average single-place episode lasts **{}**, with **{}** `<30s` re-checks and peak drift during **{}**.",
+                fmt_dur(d.avg_live_episode_secs),
+                d.checks_count,
+                d.peak_waste_window.unwrap_or("your active sessions")
+            );
+            AnalysisResponse {
+                lens: QueryLens::TimeWaste,
+                style: "report",
+                diagnosis: "Deep Dive · Leak Mechanics & Triggers".into(),
+                confidence_pct: conf_pct,
+                headline,
+                slm_note: Some("Short <30s app-switches fragment deep work even when raw social-media minutes stay low.".into()),
+                evidence,
+                actions: vec![
+                    format!(
+                        "Batch checks into 15m intervals to cut your {} rapid <30s re-checks in half.",
+                        d.checks_count
+                    ),
+                ],
+                visuals: d.build_visuals(QueryLens::FocusRhythm),
+                follow_ups: vec![
+                    "How do I fix my #1 switch trigger?".into(),
+                    "What are my top deep-work apps?".into(),
+                ],
+            }
+        }
+        QueryLens::Persona => {
+            let acts: Vec<String> = d
+                .activities
+                .iter()
+                .take(4)
+                .map(|(a, s, sh)| format!("{} {:.0}% ({})", a.name(), sh * 100.0, fmt_dur(*s)))
+                .collect();
+            let cats: Vec<String> = d
+                .categories
+                .iter()
+                .filter(|(c, _, _)| *c != Category::Private)
+                .take(5)
+                .map(|(c, s, sh)| format!("{} {:.0}% ({})", c.name(), sh * 100.0, fmt_dur(*s)))
+                .collect();
+            let mut evidence = Vec::new();
+            if !acts.is_empty() {
+                evidence.push(format!("Observable activity mix: {}.", acts.join(" · ")));
+            }
+            if !cats.is_empty() {
+                evidence.push(format!("Category footprint: {}.", cats.join(" · ")));
+            }
+            evidence.push(format!(
+                "Output velocity: {:.0} keys/min when active, {} average episode length, {} full 3m+ breaks.",
+                d.keys_per_active_min,
+                fmt_dur(d.avg_live_episode_secs),
+                d.breaks_count
+            ));
+            AnalysisResponse {
+                lens: QueryLens::Persona,
+                style: "report",
+                diagnosis: "Deep Dive · Activity & Category DNA".into(),
+                confidence_pct: conf_pct,
+                headline: format!(
+                    "Looking under the hood of your profile: across **{}** live episodes, you type at **{:.0} keys/min** and sustain **{}%** intentional work.",
+                    d.live_episodes,
+                    d.keys_per_active_min,
+                    pct(d.deep_secs, d.total_attended_secs)
+                ),
+                slm_note: None,
+                evidence,
+                actions: Vec::new(),
+                visuals: d.build_visuals(QueryLens::Overview),
+                follow_ups: vec![
+                    "What can I do to invest my time more efficiently?".into(),
+                    "Where do I usually waste my time on?".into(),
+                ],
+            }
+        }
+        _ => {
+            let anchor = d
+                .top_deep_sources
+                .first()
+                .map(|s| s.name.as_str())
+                .unwrap_or("your primary editor");
+            let sink = d
+                .top_waste_sources
+                .first()
+                .map(|s| s.name.as_str())
+                .unwrap_or("social feeds");
+            let prime = d.peak_focus_window.unwrap_or("your main focus window");
+            AnalysisResponse {
+                lens: QueryLens::Optimization,
+                style: "report",
+                diagnosis: "Deep Dive · Concrete Execution Protocol".into(),
+                confidence_pct: conf_pct,
+                headline: format!(
+                    "Here is a concrete protocol built from your exact numbers: protect **{prime}** exclusively for **{anchor}**, hold blocks past **{}** before switching, and move **{sink}** outside deep windows.",
+                    fmt_dur((d.focus_median_secs + 300.0).min(d.focus_longest_secs.max(900.0)))
+                ),
+                slm_note: None,
+                evidence: vec![
+                    format!("Proven ceiling: you already held {} uninterrupted — the gap is repeatability, not capability.", fmt_dur(d.focus_longest_secs)),
+                    format!("Current friction: {} quick <30s re-checks break momentum before flow kicks in.", d.checks_count),
+                ],
+                actions: vec![
+                    format!("Step 1: Start a 20m single-window sprint in `{anchor}` during {prime} with browser feed tabs closed."),
+                    format!("Step 2: When you feel the urge to jump to `{sink}`, take a 2-minute real Break away from the screen instead."),
+                ],
+                visuals: d.build_visuals(QueryLens::Optimization),
+                follow_ups: vec![
+                    "Are you sure about that?".into(),
+                    "Show me my top apps breakdown".into(),
+                ],
+            }
+        }
+    }
+}
+
+/// Directly answers a question about a specific app, domain, or Category ("what about Antigravity?").
+fn build_entity_lookup_response(d: &TwinDigest, question: &str) -> Option<AnalysisResponse> {
+    let q = question.to_ascii_lowercase();
+    let conf_pct = (d.confidence * 100.0).round() as u8;
+
+    if let Some((rank, src)) = d
+        .all_sources
+        .iter()
+        .enumerate()
+        .find(|(_, s)| s.name.len() >= 3 && q.contains(&s.name.to_ascii_lowercase()))
+    {
+        let waste_entry = d.top_waste_sources.iter().find(|s| s.name == src.name);
+        let deep_entry = d.top_deep_sources.iter().find(|s| s.name == src.name);
+        let role = if waste_entry.is_some() {
+            "primarily a passive drift / time-sink source"
+        } else if deep_entry.is_some() {
+            "one of your core deep-work anchors"
+        } else {
+            "a utility / mixed-intent place"
+        };
+        let intent_str = src
+            .primary_intent
+            .map(|i| format!(" (dominant intent: **{}**)", i.name()))
+            .unwrap_or_default();
+
+        let headline = format!(
+            "**{}** is **#{}** in your Twin: **{}** attended (**{:.0}%** of your {} total) across **{} episodes** — {role}{intent_str}.",
+            src.name,
+            rank + 1,
+            fmt_dur(src.secs),
+            src.share * 100.0,
+            fmt_dur(d.total_attended_secs),
+            src.episodes
+        );
+        let mut evidence = vec![
+            format!(
+                "Category: {} · {} episodes · {} quick <30s re-checks.",
+                src.category.name(),
+                src.episodes,
+                src.checks
+            ),
+        ];
+        if let Some(deep) = deep_entry {
+            evidence.push(format!(
+                "Intentional deep time on {}: {} ({:.0}% of total tracked time).",
+                src.name,
+                fmt_dur(deep.secs),
+                deep.share * 100.0
+            ));
+        }
+        if let Some(w) = waste_entry {
+            evidence.push(format!(
+                "Passive drift on {}: {} ({:.0}% of total tracked time).",
+                src.name,
+                fmt_dur(w.secs),
+                w.share * 100.0
+            ));
+        }
+        let max_s = d.all_sources.iter().take(5).map(|s| s.secs).fold(1.0_f64, f64::max);
+        let compare_bars = json!({
+            "type": "bars",
+            "title": format!("{} vs. Your Top Places", src.name),
+            "items": d.all_sources.iter().take(5).map(|s| json!({
+                "label": s.name,
+                "pct": ((s.secs / max_s) * 100.0).round().clamp(6.0, 100.0) as u64,
+                "value_label": fmt_dur(s.secs),
+                "meta": format!("{:.0}%", s.share * 100.0),
+                "tone": if s.name == src.name { "warm" } else { "accent" },
+            })).collect::<Vec<_>>()
+        });
+        return Some(AnalysisResponse {
+            lens: QueryLens::Overview,
+            style: "report",
+            diagnosis: format!("Place Spotlight · {}", src.name),
+            confidence_pct: conf_pct,
+            headline,
+            slm_note: None,
+            evidence,
+            actions: Vec::new(),
+            visuals: vec![compare_bars],
+            follow_ups: vec![
+                "Where do I usually waste my time on?".into(),
+                "How can I invest my time more efficiently?".into(),
+            ],
+        });
+    }
+
+    if let Some((cat, secs, share)) = d
+        .categories
+        .iter()
+        .find(|(c, _, _)| c.name().len() >= 4 && q.contains(&c.name().to_ascii_lowercase()))
+    {
+        let headline = format!(
+            "Category **{}** accounts for **{}** (**{:.0}%** of your {} tracked history).",
+            cat.name(),
+            fmt_dur(*secs),
+            share * 100.0,
+            fmt_dur(d.total_attended_secs)
+        );
+        return Some(AnalysisResponse {
+            lens: QueryLens::Overview,
+            style: "report",
+            diagnosis: format!("Category Spotlight · {}", cat.name()),
+            confidence_pct: conf_pct,
+            headline,
+            slm_note: None,
+            evidence: vec![format!(
+                "You can toggle `{}` on or off anytime under Settings → Site & App Categories.",
+                cat.name()
+            )],
+            actions: Vec::new(),
+            visuals: d.build_visuals(QueryLens::Overview),
+            follow_ups: vec![
+                "Where do I usually waste my time on?".into(),
+                "What type of a person am I?".into(),
+            ],
+        });
+    }
+
+    None
 }
 
 fn last_lens_from_history(history: &[ChatTurn]) -> Option<QueryLens> {
@@ -1524,6 +2234,7 @@ fn build_waste_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysis
 
     AnalysisResponse {
         lens: QueryLens::TimeWaste,
+        style: "report",
         diagnosis: diagnosis.to_string(),
         confidence_pct: conf_pct,
         headline,
@@ -1658,6 +2369,7 @@ fn build_persona_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analys
 
     AnalysisResponse {
         lens: QueryLens::Persona,
+        style: "report",
         diagnosis: archetype.to_string(),
         confidence_pct: conf_pct,
         headline,
@@ -1788,6 +2500,7 @@ fn build_optimization_response(decider: &dyn DecisionModel, d: &TwinDigest) -> A
 
     AnalysisResponse {
         lens: QueryLens::Optimization,
+        style: "report",
         diagnosis: lever.to_string(),
         confidence_pct: conf_pct,
         headline,
@@ -1868,6 +2581,7 @@ fn build_rhythm_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysi
 
     AnalysisResponse {
         lens: QueryLens::FocusRhythm,
+        style: "report",
         diagnosis: diag.to_string(),
         confidence_pct: conf_pct,
         headline,
@@ -1949,6 +2663,7 @@ fn build_taste_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysis
 
     AnalysisResponse {
         lens: QueryLens::TopicsAndTaste,
+        style: "report",
         diagnosis: diag.to_string(),
         confidence_pct: conf_pct,
         headline,
@@ -1988,6 +2703,7 @@ fn build_overview_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analy
 
     AnalysisResponse {
         lens: QueryLens::Overview,
+        style: "report",
         diagnosis: persona.diagnosis,
         confidence_pct: persona.confidence_pct,
         headline,
@@ -2216,6 +2932,27 @@ mod tests {
         ];
         let followup = analyze_question_with_history(&StubDecider, &digest, "tell me more about that", &history);
         assert_eq!(followup.lens, QueryLens::TimeWaste);
-        assert!(followup.evidence.iter().any(|e| e.contains("Time-Leak Audit")));
+        assert!(followup.diagnosis.contains("Deep Dive"), "{}", followup.diagnosis);
+
+        let challenge = analyze_question_with_history(&StubDecider, &digest, "are you sure?", &history);
+        assert_eq!(challenge.style, "chat");
+        assert!(challenge.headline.contains("x.com"), "{}", challenge.headline);
+        assert!(challenge.diagnosis.contains("Confidence Check"));
+
+        let hi = analyze_question_with_history(&StubDecider, &digest, "hi", &history);
+        assert_eq!(hi.style, "chat");
+        assert!(hi.visuals.is_empty());
+        assert!(hi.headline.contains("Hey"));
+
+        let ack = analyze_question_with_history(&StubDecider, &digest, "thanks!", &history);
+        assert_eq!(ack.style, "chat");
+        assert!(ack.visuals.is_empty());
+
+        let entity = analyze_question_with_history(&StubDecider, &digest, "what about Cursor?", &history);
+        assert!(entity.diagnosis.contains("Cursor") && entity.headline.contains("Cursor"));
+
+        let off = analyze_question_with_history(&StubDecider, &digest, "what's the weather today?", &history);
+        assert_eq!(off.style, "chat");
+        assert!(off.visuals.is_empty());
     }
 }

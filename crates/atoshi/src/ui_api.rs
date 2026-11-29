@@ -252,6 +252,7 @@ pub fn run_chat_query(question: &str, view_mode: View, history: &[ChatTurn]) -> 
         let latency_ms = started.elapsed().as_millis() as u64;
         return Ok(json!({
             "lens": lens.title(),
+            "style": if reply.evidence.is_empty() && reply.actions.is_empty() { "chat" } else { "report" },
             "diagnosis": reply.diagnosis,
             "confidence_pct": (digest.confidence * 100.0).round() as u8,
             "headline": reply.headline,
