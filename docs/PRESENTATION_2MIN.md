@@ -19,14 +19,17 @@ Every claim in this 2-minute pitch is backed by a live file, automated test, or 
 
 ## Slide 2 (0:25 – 1:05) · Local Intelligence: *"Time Can Be Traded; Privacy, RAM & Disk Cannot"*
 
-- **Headline:** Frontier task reasoning (`93.3%`) in **`610 MB`** — 100% offline on Apple Silicon, or switchable to **Google `gemini-decision-1`**.
+- **Headline:** Empirical 5-Model Scaling Curve (`135M` → `1.7B`) proves **`Qwen3-0.6B` (`378–610 MB`)** is the local Pareto sweet spot (`91.9%` v2 / `93.3%` v1) — 100% offline on Apple Silicon, or 1-click switchable to **Google `gemini-decision-1`**.
 - **Backed Claims on Slide ([`distil/runs/log.md`](../distil/runs/log.md), [`MODEL_AND_VERIFICATION.md`](MODEL_AND_VERIFICATION.md)):**
-  - **Rust Capture Daemon:** `≤ 15 MB` RAM · `≤ 0.2%` CPU · `0` screenshots · `< 1 ms` `Model2Vec` (`30 MB`).
-  - **Distil Labs Post-Training (`Qwen3-0.6B`, \$2.08 total spend):**
-    - Base `Qwen3-0.6B`: **22.5%** → Naive Rules: **44.2%** → Iter 1 (`1,527` rows): **87.5%** → **Targeted Iter 2 (`2,172` rows): `93.3%` (`112/120`)** — closing **`98.2%`** of the `zai.glm-5.3` frontier teacher (`94.6%`) with **0.0pp `Q8_0` GGUF loss** and calibrated **`ECE = 0.037`** (`T = 1.80`).
-    - Why **`131 ms`** wins: Episode classification happens asynchronously on tab switch—trading 130 ms of background time saves 14+ GB of RAM and keeps raw titles local.
-- **Live Terminal Action (15s, Wi-Fi OFF optional):**
+  - **Rust Capture Daemon:** `≤ 15 MB` RAM · `≤ 0.2%` CPU · `0` screenshots · `< 1 ms` `Model2Vec` (`30 MB`) · **Zero-manual-work auto-labeling** (`atoshi relabel` + `learned-labels.tsv`).
+  - **5 Published Hugging Face Models (`abrarfahim19/*`, `3,348` synthetic rows on Distil Labs):**
+    - `SmolLM2-135M` (`138 MB`, `41 ms`): `30.6%` *(sub-200M attention cliff on 9-way shuffled options)*
+    - **`Qwen3-0.6B Q4_K_M` (`378 MB`, `122 ms` / `84 ms` warm): `91.3%` (`146/160`, `ECE = 0.033`)**
+    - **`Qwen3-0.6B Q8_0` (`610 MB`, `126 ms`): `91.9%` (`147/160`, `100%` on Native Apps & Personal Taste!)**
+    - `Llama-3.2-1B` (`88.1%`), `SmolLM2-1.7B` (`90.6%` `bf16`), and `Qwen3-1.7B` (`1.06 GB`, `303 ms`, `91.3%`) — proving `0.6B` matches/beats `1.7B` at **`2.4×` faster speed and ~half the disk**!
+- **Live Terminal / UI Action (15s, Wi-Fi OFF optional):**
   ```bash
+  target/release/atoshi ask "What is my favorite movie tonight?"
   target/release/atoshi decide \
     --evidence "[iTerm2 native 'cargo test - 2 failed' 45s keys=38 -> Brave youtube.com/watch 'Fixing Tokio Send lifetime errors' 210s]" \
     --question "What concrete task is the user performing in the final Episode?" \
@@ -36,14 +39,12 @@ Every claim in this 2-minute pitch is backed by a live file, automated test, or 
 
 ---
 
-## Slide 3 (1:05 – 1:45) · Application Layer: *"John Doe + Coding Agent = Custom Sensor & UI in 60s"*
+## Slide 3 (1:05 – 1:45) · Application Layer: *"Ask Your Twin + 1-Click Themes + 60s Custom Sensors"*
 
-- **Headline:** Built AI-native so anyone can extend sensors, themes, and use cases with a single prompt.
+- **Headline:** Interactive on-device Twin UI (`Calm · Cyberpunk · Nord · Terminal`) + AI-native extensibility.
 - **Live / Split-Screen Action (30s):**
-  1. **1-Prompt UI Restyle (Pure HTML/CSS, zero build step):**
-     ```bash
-     target/release/atoshi theme cyberpunk && target/release/atoshi page /tmp/cyberpunk.html
-     ```
+  1. **Interactive `"Ask Your Twin"` Dashboard (`atoshi ui` — Pure HTML/CSS, zero build step):**
+     - Type *"What is my favorite movie tonight?"* or *"What book should I read next?"* → instant calibrated ranking (`Arrival · Ex Machina · Blade Runner 2049`) + switch live between `Calm`, `Cyberpunk`, `Nord`, and `Terminal`!
   2. **"John Doe" App Sensor ([`adapters/`](../adapters/) + [`atoshi-build-sensor`](../.agents/skills/atoshi-build-sensor/SKILL.md)):**
      - John imports the repo into **Google Antigravity / Claude Code** and asks for an **Obsidian / Spotify / `zsh`** sensor -> pipes privacy-safe JSON to `atoshi ingest`.
   3. **Agent Consent Prompt:** Claude Code queries Atoshi over MCP -> Atoshi's native macOS prompt shows exact sanitized totals (`Once · Session · Today · Always · Deny`).

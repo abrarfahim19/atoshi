@@ -42,13 +42,23 @@ target/release/atoshi
 
 > **Safe Agent Testing Rule:** Never touch the user's real `~/Library/Application Support/Atoshi` store during automated tests. Always pass `ATOSHI_DATA_DIR="$(mktemp -d)"` (and `ATOSHI_TEST_DECISION=once` in debug builds if testing MCP consent).
 
-## 3. Switching Decision Model Backends (Offline vs Google Cloud)
+## 3. Switching Decision Model Backends & Model Size Tiers
 
-- **100% Offline Distil Labs `Qwen3-0.6B` (`610 MB Q8_0`, 93.3% accuracy, 131 ms):**
+- **100% Offline Distil Labs SLM Family (Nano `145 MB` → Balanced `610 MB` → Pro `1.1 GB`):**
   ```bash
-  ./distil/scripts/serve_offline.sh
+  ./distil/scripts/serve_offline.sh                    # Default balanced: Qwen3-0.6B v2 Q8_0 (~610 MB)
+  ./distil/scripts/serve_offline.sh --tier fast        # Compact: Qwen3-0.6B v2 Q4_K_M (~385 MB)
+  ./distil/scripts/serve_offline.sh --tier nano        # Ultra-light: SmolLM2-135M v2 Q8_0 (~145 MB)
+  ./distil/scripts/serve_offline.sh --tier llama1b     # Cross-family: Llama-3.2-1B v2 Q4_K_M (~770 MB)
+  ./distil/scripts/serve_offline.sh --tier pro         # High-capacity: Qwen3-1.7B v2 Q4_K_M (~1.1 GB)
+
   target/release/atoshi backend distil
   target/release/atoshi backend status
+  ```
+- **Zero-Manual-Work Retroactive Classification (`atoshi relabel`) & Interactive Twin UI (`atoshi ui`):**
+  ```bash
+  target/release/atoshi relabel          # Auto-classifies unknown apps & sites via active SLM into learned-labels.tsv
+  target/release/atoshi ui               # Opens interactive Twin UI + 'Ask Your Twin' oracle on http://127.0.0.1:8787
   ```
 - **Google DeepMind `gemini-decision-1` (Opt-in Cloud, 0 output tokens):**
   ```bash

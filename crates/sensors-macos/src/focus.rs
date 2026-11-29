@@ -125,6 +125,11 @@ fn activated(app: &NSRunningApplication) {
     let pid = app.processIdentifier();
     let app_id = app.bundleIdentifier().map(|id| id.to_string()).unwrap_or_else(|| format!("pid:{pid}"));
     let app_name = app.localizedName().map(|name| name.to_string()).unwrap_or_else(|| app_id.clone());
+    if atoshi_core::labels::is_system_idle_app(&app_id, &app_name) {
+        emit(SignalKind::DisplayAwake { awake: false });
+        emit(SignalKind::Idle { seconds: 180 });
+        return;
+    }
     emit(SignalKind::AppFocus { app_id, app_name, pid: pid as u32 });
     watch(pid);
     title_changed();

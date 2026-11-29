@@ -17,7 +17,9 @@ mod ledger_cmd;
 mod mcp;
 #[cfg(target_os = "macos")]
 mod menubar;
+mod oracle;
 mod paths;
+mod relabel_cmd;
 mod relay;
 mod server;
 mod show;
@@ -35,7 +37,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atoshi_core::x::{XBatch, XLog, XPost};
 use atoshi_core::{Episode, EpisodeBuilder, Intent, Record, Rules, Signal, SignalKind, Source, Store};
 
-const USAGE: &str = "usage: atoshi [pause | resume | status | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
+const USAGE: &str = "usage: atoshi [pause | resume | status | ui [--port 8787] | relabel | ingest [json] | theme [list|default|cyberpunk|nord|terminal|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
 
 /// How often presence is sampled and held Episodes are released (≤ 0.1 wakeups/s).
 const TICK: Duration = Duration::from_secs(10);
@@ -70,6 +72,9 @@ fn main() -> ExitCode {
             relay::native_host()
         }
         Some("install-native-host") => install::native_host(args.get(1).map(String::as_str)),
+        Some("ui") => oracle::serve_cli(&args[1..]),
+        Some("seed-demo") => oracle::seed_demo(),
+        Some("relabel") => relabel_cmd::run(&args[1..]),
         Some("ingest") => relay::ingest(&args[1..]),
         Some("theme") => view::theme_cmd(&args[1..]),
         Some("backend") => decide_cmd::backend(&args[1..]),

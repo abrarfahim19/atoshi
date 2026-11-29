@@ -13,26 +13,39 @@ Always-on personal capture cannot run in Electron or Python: garbage-collection 
 - **Ultra-light native daemon:** Push-driven `NSWorkspace` / Accessibility / `CGEvent` counters use **`≤ 15 MB` RAM** and **`≤ 0.2%` active CPU** with zero screenshots and zero keystroke logging.
 - **Compile-time & CI-enforced privacy invariants:** [`crates/core/tests/invariants.rs`](crates/core/tests/invariants.rs) fails the build if `std::net` or any OS crate enters `atoshi-core`, or if raw `Signal`s ever touch [`store.rs`](crates/core/src/store.rs). Every daily file is AEAD-sealed with a key in your macOS Keychain.
 
-### 2. Why `610 MB` Local Post-Training (*"Time Can Be Traded; Privacy, RAM & Disk Cannot"*)
-Classifying a finished browsing Episode or answering an Agent `Ask` happens asynchronously on tab/focus transitions—trading **`131 ms`** instead of `1 ms` is invisible to the user, while keeping **100% of window titles on-device** in **`610 MB`** instead of a 15 GB local LLM or a cloud prompt:
+### 2. Why `378–610 MB` Local Post-Training (*"Time Can Be Traded; Privacy, RAM & Disk Cannot"*)
+Classifying a finished browsing/desktop Episode, auto-labeling an unknown app, or answering an `"Ask Your Twin"` inference happens asynchronously—trading **`84–125 ms`** instead of `1 ms` is invisible to the user, while keeping **100% of window titles on-device** in **`378–610 MB`** instead of a 15 GB local LLM or a cloud prompt.
 
-| Model / Tier | Footprint | Held-Out Accuracy (`120` rows) | Calibration (`ECE ↓`) | Median Latency | Mode |
-|---|---|---|---|---|---|
-| Tier-0 Static TSV Rules (`data/*.tsv`) | `< 200 KB` | **44.2%** (`53/120` on hard negatives) | 0.103 | `< 0.1 ms` | Offline |
-| Tier-1 `Model2Vec` (`potion-base-8M`) | **`30 MB`** (MIT) | Fast 350-topic embedding | — | **`< 1 ms`** | Offline |
-| Base `Qwen3-0.6B` (Pre-Distillation) | `596M` params | **22.5%** (`27/120`) | — | — | Baseline |
-| **Tier-2 Distil Labs `Qwen3-0.6B` (`M4`)** | **`610 MB` (`Q8_0` GGUF)** | **`93.3%` (`112/120`)** | **`0.037` (`T=1.80`)** | **`131 ms`** | **100% Offline (Apple Metal)** |
-| Frontier Teacher (`zai.glm-5.3`, 2-run mean) | Cloud Frontier | **94.6%** (`98.2%` gap closed) | — | — | Distillation Teacher |
-| **Google DeepMind `gemini-decision-1`** | `0 MB` local | Opt-in calibrated `choice` API | Native | `0` output tokens | Cloud Opt-In (`atoshi backend gemini`) |
+We post-trained **five student architectures (`135M` → `1.7B`)** on Distil Labs (`3,348` validated synthetic rows, `0` user telemetry) across **160 held-out 5-capability rows** (`Task Intent`, `Unknown Site`, `Unknown Native App`, `Agent Ask`, and `"Ask Your Twin" Personal Taste`) and published the full GGUF family on Hugging Face:
+
+| Model / Tier | Disk Footprint | Base (`bf16`) | Post-Trained (`160` rows) | Calibration (`ECE ↓`) | Median Latency (M4) | Hugging Face / Mode |
+|---|---:|---:|---:|---:|---:|---|
+| Tier-0 Static TSV + Learned Cache | `< 250 KB` | — | **45.6%** (`73/160` hard-neg) | 0.150 | `< 0.1 ms` | Offline (`data/*.tsv`) |
+| Tier-1 `Model2Vec` (`potion-base-8M`) | **`30 MB`** | — | 350-topic embedding | — | **`< 1 ms`** | Offline (MIT) |
+| Nano `SmolLM2-135M-Instruct` (`Q8_0`) | **`138 MB`** | 1.3% | **30.6%** (`bf16`) / 22.5% (`Q8_0`) | 0.066 (`T=4.00`) | **`40.6 ms`** | [`v2-smollm2-135m-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-smollm2-135m-gguf) |
+| **Fast `Qwen3-0.6B` (`Q4_K_M`, Iter 2)** | **`378 MB`** | 24.4% | **`91.3%` (`146/160`)** | **`0.033` (`T=1.85`)** | **`122.1 ms`** (`84 ms` warm) | **[`v2-qwen3-0.6b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf)** |
+| **Sweet-Spot `Qwen3-0.6B` (`Q8_0`, Iter 2)** | **`610 MB`** | 24.4% | **`91.9%` (`147/160`)** (`93.3%` v1) | **`0.033` (`T=1.85`)** | **`125.8 ms`** | **[`v2-qwen3-0.6b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf)** |
+| Cross-Family `Llama-3.2-1B-Instruct` | `1.2B` (`bf16`) | 20.0% | **88.1%** (`ref-free 91.3%`) | — | — | Distil vLLM Verified |
+| Cross-Family `SmolLM2-1.7B` (`Q4_K_M`) | `1,005 MB` | 21.9% | **90.6%** (`bf16`) / 70.0% (`Q4_K_M`) | 0.076 (`T=1.10`) | `352.6 ms` | [`v2-smollm2-1.7b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-smollm2-1.7b-gguf) |
+| Pro `Qwen3-1.7B` (`Q4_K_M`) | `1,056 MB` | 71.3% | **`91.3%` (`146/160`)** | **`0.036` (`T=2.50`)** | `302.8 ms` | [`v2-qwen3-1.7b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-1.7b-gguf) |
+| Frontier Teacher (`zai.glm-5.3`, 2-run mean) | Cloud Frontier | — | **96.3%** (`154/160`) | — | — | Distillation Teacher |
+| **Google DeepMind `gemini-decision-1`** | `0 MB` local | — | Native `choice` API | Native | `0` out tokens | Opt-In (`atoshi backend gemini`) |
+
+> **Empirical Pareto Finding:** Below `0.5B` (`135M`), 9-way shuffled option binding hits an attention bottleneck (`30.6%`). At **`Qwen3-0.6B` (`378–610 MB`)**, accuracy jumps past **`91.9%`** (**`100%` on Unknown Native Apps and `100%` on "Ask Your Twin" Personal Taste**), **outperforming `Qwen3-1.7B` (`91.3%`) at `2.4×` lower latency and ~half the disk** with zero quantization drop.
 
 Full training logs, epoch-by-epoch loss/accuracy curves, and verification steps live in **[docs/MODEL_AND_VERIFICATION.md](docs/MODEL_AND_VERIFICATION.md)** and **[distil/runs/log.md](distil/runs/log.md)**.
 
-### 3. Why Zero-Framework HTML/CSS/SVG (`ui/`) — *1-Prompt UI Customization*
-The dashboard ([`ui/index.html`](ui/index.html)) uses **plain HTML, CSS variables, and inline SVG** with zero React/Vite build steps. Want a Cyberpunk HUD, Nord, or Retro CRT interface? Switch built-in themes instantly or ask any coding agent in one sentence:
+### 3. Interactive "Ask Your Twin" UI & 4 Instant CSS Themes (`ui/`)
+The dashboard ([`ui/index.html`](ui/index.html)) uses **plain HTML, CSS variables, and inline SVG** with zero React/Vite build steps, featuring:
+- **"Ask Your Twin" On-Device Oracle (`atoshi ui` / `atoshi ask`):** Ask *"What is my favorite movie tonight?"*, *"What book should I read next?"*, *"Focus music?"*, or compare custom options—answered locally with calibrated probabilities and an explicit evidence trail.
+- **Zero-Manual-Work Classification (`atoshi relabel`):** Automatically filters OS lock-screen noise (`loginwindow` / `ScreenSaver`), covers modern AI/dev tools, and caches SLM-inferred labels for new apps/sites in `learned-labels.tsv`.
+- **4 Built-In Themes (`Calm`, `Cyberpunk`, `Nord`, `Terminal`):** Switch live in the UI header or from the CLI:
 
 ```sh
-target/release/atoshi theme cyberpunk
-target/release/atoshi page /tmp/cyberpunk-twin.html
+target/release/atoshi ui                        # Launch interactive local dashboard (127.0.0.1)
+target/release/atoshi ask "What is my favorite movie tonight?"
+target/release/atoshi relabel                   # Auto-classify any Unclassified apps/sites
+target/release/atoshi theme [default|cyberpunk|nord|terminal]
 ```
 
 ### 4. AI-Native First: Build Custom App Sensors in 60 Seconds
@@ -64,12 +77,15 @@ target/release/atoshi install-native-host <your-extension-id>
 target/release/atoshi
 ```
 
-### Optional: Enable the `93.3%` Offline Distil SLM or Google `gemini-decision-1`
-Prebuilt `Q8_0` GGUF + LoRA weights are hosted on Hugging Face at **[`abrarfahim19/atoshi-decision-qwen3-0.6b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-qwen3-0.6b-gguf)** (auto-downloaded if missing, zero Python/PyTorch needed):
+### Optional: Enable the Offline Distil SLM Family (`--tier fast|balanced|nano|pro`) or Google `gemini-decision-1`
+Prebuilt calibrated GGUF + LoRA weights are hosted on Hugging Face under **[`abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf`](https://huggingface.co/abrarfahim19/atoshi-decision-v2-qwen3-0.6b-gguf)** (auto-downloaded if missing, zero Python/PyTorch needed):
 
 ```sh
-# Option A: 100% Offline Distil Labs Qwen3-0.6B Q8_0 (requires `brew install llama.cpp`)
-./distil/scripts/serve_offline.sh
+# Option A: 100% Offline Distil Labs SLM (requires `brew install llama.cpp`)
+./distil/scripts/serve_offline.sh               # Balanced Qwen3-0.6B Q8_0 (610 MB, 91.9%)
+./distil/scripts/serve_offline.sh --tier fast   # Compact Qwen3-0.6B Q4_K_M (378 MB, 91.3%, 84ms warm)
+./distil/scripts/serve_offline.sh --tier nano   # Ultra-light SmolLM2-135M Q8_0 (138 MB, 41ms)
+./distil/scripts/serve_offline.sh --tier pro    # High-capacity Qwen3-1.7B Q4_K_M (1.05 GB, 91.3%)
 target/release/atoshi backend distil
 
 # Option B: Google DeepMind Gemini Decision 1 (0 output tokens, titles redacted before call)
@@ -84,9 +100,12 @@ target/release/atoshi backend gemini
 | Command | What it does |
 |---|---|
 | `atoshi` | Starts the menu-bar app (Pause, Open Twin, Decision Model switch, Quit) |
+| `atoshi ui [--port 8787] [--no-open]` | Starts the loopback-authenticated interactive dashboard + `"Ask Your Twin"` Oracle |
+| `atoshi ask "<question>" [opt1 opt2 ...]` | Infers movie, book, music, break, or custom choices directly from your Twin |
+| `atoshi relabel [--backend auto\|distil\|gemini]` | Retroactively resolves `Unclassified` apps/sites with zero manual tagging |
 | `atoshi pause` / `resume` / `status` | Pause stops every Sensor (and external `ingest` adapters) at the source |
 | `atoshi ingest [json]` | Push privacy-safe Signals from external app/shell adapters ([`adapters/`](adapters/)) |
-| `atoshi theme [list \| default \| cyberpunk \| <file.css>]` | Switch dashboard CSS theme instantly |
+| `atoshi theme [list \| default \| cyberpunk \| nord \| terminal \| <file.css>]` | Switch dashboard CSS theme instantly |
 | `atoshi backend [status \| auto \| distil \| gemini \| embed]` | Inspect or switch the active Decision Model backend |
 | `atoshi decide --evidence <e> --question <q> <opt1> <opt2>...` | Run a single-pass calibrated System-One decision with probability bars |
 | `atoshi twin [--long] [--x]` | Print your Twin or X Mirror tree with Confidence warmth |

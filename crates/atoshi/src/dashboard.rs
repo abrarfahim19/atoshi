@@ -23,7 +23,9 @@ thread_local! {
 /// Opens (or refreshes and raises) the dashboard. Main thread only.
 pub fn open() {
     let Some(mtm) = MainThreadMarker::new() else { return };
-    let html = match view::current_page() {
+    let oracle = crate::oracle::ensure_background_server();
+    let oracle_refs = oracle.as_ref().map(|(u, t)| (u.as_str(), t.as_str()));
+    let html = match view::current_page_with_oracle(oracle_refs) {
         Ok(html) => html,
         Err(error) => {
             eprintln!("atoshi: cannot open the dashboard: {error}");

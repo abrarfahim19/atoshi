@@ -108,12 +108,24 @@ struct UrlRule {
     path: String,
 }
 
+/// OS lock-screen and system-chrome processes that are never user activity.
+pub fn is_system_idle_app(app_id: &str, app_name: &str) -> bool {
+    matches!(
+        app_id,
+        "com.apple.loginwindow"
+            | "com.apple.ScreenSaver.Engine"
+            | "com.apple.SecurityAgent"
+            | "com.apple.UserNotificationCenter"
+    ) || matches!(app_name, "loginwindow" | "ScreenSaverEngine" | "UserNotificationCenter")
+}
+
 /// The rules from `data/`: domains → Category, URL patterns → Content Type,
 /// native apps → Category and Activity.
 pub struct Labels {
     domains: HashMap<String, Category>,
     rules: Vec<UrlRule>,
     apps: HashMap<String, (Category, Option<Activity>)>,
+    apps_lower: HashMap<String, (Category, Option<Activity>)>,
 }
 
 impl Labels {
@@ -131,15 +143,18 @@ impl Labels {
             rules.push(UrlRule { content_type, host: host.to_ascii_lowercase(), path: path.to_string() });
         }
         let mut app_labels = HashMap::new();
+        let mut apps_lower = HashMap::new();
         for (line, columns) in rows(apps) {
             let [app, category, activity @ ..] = &columns[..] else { return Err(format!("apps.tsv:{line}: expected 2 or 3 columns")) };
             let activity = match activity.first().filter(|a| !a.is_empty()) {
                 Some(activity) => Some(parse_at("apps.tsv", line, activity)?),
                 None => None,
             };
-            app_labels.insert(app.to_string(), (parse_at("apps.tsv", line, category)?, activity));
+            let pair = (parse_at("apps.tsv", line, category)?, activity);
+            app_labels.insert(app.to_string(), pair);
+            apps_lower.insert(app.to_ascii_lowercase(), pair);
         }
-        Ok(Self { domains, rules, apps: app_labels })
+        Ok(Self { domains, rules, apps: app_labels, apps_lower })
     }
 
     pub fn label(&self, kind: &EpisodeKind) -> Label {
@@ -155,7 +170,13 @@ impl Labels {
         if let Some(label) = place.url.as_deref().and_then(|url| self.label_url(url)) {
             return label;
         }
-        let (category, activity) = self.apps.get(&place.app_id).copied().unwrap_or((Category::Unclassified, None));
+        let (category, activity) = self
+            .apps
+            .get(&place.app_id)
+            .copied()
+            .or_else(|| self.apps_lower.get(&place.app_id.to_ascii_lowercase()).copied())
+            .or_else(|| self.apps_lower.get(&place.app_name.to_ascii_lowercase()).copied())
+            .unwrap_or((Category::Unclassified, None));
         Label { category, content_type: ContentType::Other, activity }
     }
 

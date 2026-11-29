@@ -23,8 +23,8 @@ pub const SEMIF_SYSTEM_PROMPT: &str = concat!(
     "   - Research: search queries, forum/HN/Reddit/X threads, or multi-source exploration.\n",
     "   - Shopping: comparing products, reviews, or prices to buy.\n",
     "   - FeedSkimming: scrolling home/timeline feeds or short clips with brief per-item attention.\n",
-    "2. Unknown-site Category: Work (dev/cloud/ops/productivity tools), Learning (courses, textbooks, visual/math lessons), Reference (specs, compatibility tables, manuals), News (journalism/articles), Social (forums, fediverse, community timelines), Entertainment (cinema, music, games/chess, leisure streams), Shopping (stores, catalogs, hardware configurators), AI (LLM/ML platforms & playgrounds), Unclassified (localhost, captive portals, blank/login pages).\n",
-    "3. Twin Ask: obey explicit Criterion constraints first (time limits, break/relaxation vs focus, format requests, and 'no tech/coding' exclusions), then match the user's Twin topic/format/intent shares.\n",
+    "2. Unknown App or Site Category: judge both unknown web domains and unknown native desktop/CLI apps (`native`) from app name, URL shape, title, and Metrics: Work (IDEs, terminals, dev/cloud/ops/design/productivity tools, file/system managers), Learning (courses, textbooks, flashcard/study apps, visual/math lessons), Reference (specs, compatibility tables, manuals, dictionaries), News (journalism/articles), Social (forums, fediverse, community timelines), Entertainment (cinema, media players, music/DAWs, games/chess, leisure streams), Shopping (stores, catalogs, hardware configurators), AI (LLM/ML platforms, AI IDEs/assistants, model playgrounds), Unclassified (OS lock screens like loginwindow, captive portals, localhost blank ports, unclear purpose).\n",
+    "3. Twin Ask & Personal Taste Inference: obey explicit Criterion constraints first (time limits, break/relaxation vs focus, format requests, and 'no tech/coding' exclusions), then infer the best-fitting choice (including favorite movie/film vibes, books, music, activities, or archetypes) by synthesizing the user's Twin topic shares, formats, task intents, focus rhythm, and X Mirror signals.\n",
     "Reply with the single uppercase letter of the best option only (e.g. A, B, C), with no explanation, punctuation, or extra words."
 );
 
@@ -145,7 +145,7 @@ pub fn decide_intent(
     Intent::ALL.get(best_idx).copied().map(|intent| (intent, best_p))
 }
 
-/// Resolves `Category::Unclassified` domains via the Decision Model (P19).
+/// Resolves `Category::Unclassified` apps and domains via the Decision Model (P19).
 pub fn decide_unknown_category(
     decider: &dyn DecisionModel,
     current: &Episode,
@@ -155,20 +155,26 @@ pub fn decide_unknown_category(
     if label.category != Category::Unclassified || matches!(current.kind, EpisodeKind::Break) {
         return None;
     }
+    let is_native = matches!(&current.kind, EpisodeKind::Active(p) if p.url.is_none());
     let candidates = [
-        (Category::Work, "Work: software engineering, developer tools, productivity, cloud consoles, business tools"),
-        (Category::Learning, "Learning: tutorials, courses, educational lectures, academic papers, study material"),
+        (Category::Work, "Work: software engineering, IDEs, terminals, developer/design/productivity tools, cloud consoles, system utilities"),
+        (Category::Learning, "Learning: tutorials, courses, educational lectures, study/flashcard apps, academic papers"),
         (Category::Reference, "Reference: documentation, wikis, dictionaries, API specs, manuals"),
         (Category::News, "News: journalism, current events, tech/world news articles, newsletters"),
         (Category::Social, "Social: social networks, community forums, microblogging, creator feeds"),
-        (Category::Entertainment, "Entertainment: video streaming, music, games, sports, leisure media"),
+        (Category::Entertainment, "Entertainment: cinema, video/media players, music/audio apps, games, sports, leisure streams"),
         (Category::Shopping, "Shopping: e-commerce, product listings, marketplaces, hardware/software store"),
-        (Category::AI, "AI: AI assistants, model playgrounds, ML platforms, prompt tools"),
-        (Category::Unclassified, "Unclassified: generic login, local port, parked page, or unclear site purpose"),
+        (Category::AI, "AI: AI assistants, agentic coding/chat tools, model playgrounds, ML platforms"),
+        (Category::Unclassified, "Unclassified: OS lock screen, generic login, local port, captive portal, or unclear purpose"),
     ];
     let evidence = episode_evidence(&[], current, label, redact_titles);
+    let question = if is_native {
+        "Which Category best fits this unknown desktop or CLI application?"
+    } else {
+        "Which site Category best fits this unknown site?"
+    };
     let options: Vec<&str> = candidates.iter().map(|(_, desc)| *desc).collect();
-    let probs = decider.decide(&evidence, "Which site Category best fits this unknown site?", &options);
+    let probs = decider.decide(&evidence, question, &options);
     let (best_idx, &best_p) = probs.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;
     (best_p >= 0.35).then(|| (candidates[best_idx].0, best_p))
 }

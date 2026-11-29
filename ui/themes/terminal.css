@@ -1,0 +1,33 @@
+/* Atoshi Phosphor Terminal theme (`atoshi theme terminal`). */
+:root {
+  color-scheme: dark;
+  --font: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --bg: #080c08;
+  --panel: #0e150e;
+  --fg: #d6ffd6;
+  --muted: #689c68;
+  --line: #1c311c;
+  --cool: #225533;   /* low confidence: dim phosphor */
+  --warm: #ffb000;   /* high confidence: amber CRT */
+  --accent: #4af626; /* crisp phosphor green */
+}
+
+h1, h2 {
+  letter-spacing: 0.1em;
+}
+
+.panel {
+  border-radius: 8px;
+  border-color: #214021;
+}
+
+.fill {
+  background: var(--accent);
+}
+
+.toggle button.on {
+  background: var(--accent);
+  color: #060a06;
+  font-weight: 600;
+}

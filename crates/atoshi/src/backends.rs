@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use crate::{data, paths};
 
 pub const DEFAULT_LLAMA_URL: &str = "http://127.0.0.1:8080";
-pub const DEFAULT_CALIBRATION_TEMP: f32 = 1.80;
+pub const DEFAULT_CALIBRATION_TEMP: f32 = 1.85;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BackendMode {
@@ -567,6 +567,6 @@ mod tests {
         assert_eq!((v6_port.port(), host_p.as_str(), path_p.as_str()), (8080, "[::1]:8080", "/v1"));
         let (v6_default, _, _) = parse_http_url("http://[::1]").expect("IPv6 default port");
         assert_eq!(v6_default.port(), 80);
-        assert!((DEFAULT_CALIBRATION_TEMP - 1.80).abs() < 1e-5);
+        assert!((DEFAULT_CALIBRATION_TEMP - 1.85).abs() < 1e-5);
     }
 }

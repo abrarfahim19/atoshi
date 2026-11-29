@@ -1,0 +1,28 @@
+/* Atoshi Nord Frost theme (`atoshi theme nord`). */
+:root {
+  color-scheme: dark;
+  --font: ui-sans-serif, -apple-system, "SF Pro Text", Inter, system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --bg: #242933;
+  --panel: #2e3440;
+  --fg: #eceff4;
+  --muted: #9099ab;
+  --line: #3b4252;
+  --cool: #5e81ac;   /* low confidence: glacier blue */
+  --warm: #ebcb8b;   /* high confidence: aurora gold */
+  --accent: #88c0d0; /* nord frost cyan */
+}
+
+.panel {
+  box-shadow: 0 8px 24px rgba(15, 18, 24, 0.28);
+}
+
+.fill {
+  background: linear-gradient(90deg, var(--cool), var(--accent));
+}
+
+.toggle button.on {
+  background: var(--accent);
+  color: #1d212a;
+  font-weight: 600;
+}

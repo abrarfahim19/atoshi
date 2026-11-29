@@ -1,6 +1,7 @@
 /* Atoshi Cyberpunk HUD theme (`atoshi theme cyberpunk`).
    Pure CSS variables + lightweight HUD glow — zero JS or build step required. */
 :root {
+  color-scheme: dark;
   --font: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
   --bg: #070812;
@@ -43,7 +44,7 @@ h2 {
   border-color: rgba(0, 240, 255, 0.45);
 }
 
-.bar .fill {
+.fill {
   background: linear-gradient(90deg, var(--accent), var(--warm));
   box-shadow: 0 0 8px rgba(0, 240, 255, 0.4);
 }

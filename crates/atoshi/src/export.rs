@@ -39,9 +39,10 @@ pub fn run(args: &[String]) -> ExitCode {
         private: args.iter().any(|a| a == "--private"),
     };
     let result = key::store_key().map_err(|e| e.to_string()).and_then(|key| {
-        let records = Store::open(paths::data_dir().join("episodes"), &key)
+        let mut records = Store::open(paths::data_dir().join("episodes"), &key)
             .and_then(|s| s.read_all())
             .map_err(|e| e.to_string())?;
+        crate::data::enrich_records(&mut records);
         let batches = XLog::open(paths::data_dir().join("x"), &key).and_then(|l| l.read_all()).unwrap_or_default();
         let files = export(&records, &batches, options, SystemTime::now());
         write(Path::new(folder), &files).map_err(|e| e.to_string())
@@ -67,8 +68,11 @@ fn write(folder: &Path, files: &Files) -> std::io::Result<()> {
 }
 
 pub fn export(records: &[Record], batches: &[XBatch], options: Options, now: SystemTime) -> Files {
-    let records: Vec<&Record> =
-        records.iter().filter(|r| options.private || r.label.category != Category::Private).collect();
+    let records: Vec<&Record> = records
+        .iter()
+        .filter(|r| !matches!(&r.episode.kind, EpisodeKind::Active(p) if atoshi_core::labels::is_system_idle_app(&p.app_id, &p.app_name)))
+        .filter(|r| options.private || r.label.category != Category::Private)
+        .collect();
     let episodes_jsonl: String = records.iter().map(|r| episode_json(r, options).to_string() + "\n").collect();
     let x_posts_jsonl: String = batches
         .iter()

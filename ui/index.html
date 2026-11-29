@@ -3,73 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Atoshi</title>
+<meta name="color-scheme" content="light dark">
+<title>Atoshi · Your Digital Twin</title>
 <style>
-/*ATOSHI_THEME*/
 * { box-sizing: border-box; }
-html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
-main { max-width: 1180px; margin: 0 auto; padding: 28px 32px 48px; }
-header { display: flex; align-items: baseline; gap: 16px; margin-bottom: 22px; }
-h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
-h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 12px; }
-.sub { color: var(--muted); }
-.badge { font-size: 11px; color: var(--muted); border: 1px solid var(--line); background: var(--panel); padding: 3px 10px; border-radius: 999px; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+main { max-width: 1220px; margin: 0 auto; padding: 26px 32px 52px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 20px; }
+h1 { font-size: 20px; font-weight: 650; letter-spacing: -0.015em; margin: 0; }
+h2 { font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0 0 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sub { color: var(--muted); font-size: 12px; }
+.badge { font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); background: var(--panel); padding: 3px 9px; border-radius: 999px; font-family: var(--mono); white-space: nowrap; }
 .spacer { flex: 1; }
 .toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; background: var(--panel); }
-.toggle button { border: 0; background: none; color: var(--muted); font: inherit; padding: 4px 12px; border-radius: 999px; cursor: pointer; }
-.toggle button.on { background: var(--fg); color: var(--bg); }
-.grid { display: grid; grid-template-columns: 1fr 300px; gap: 20px; }
+.toggle button { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 4px 11px; border-radius: 999px; cursor: pointer; transition: background 0.15s, color 0.15s; }
+.toggle button.on { background: var(--fg); color: var(--bg); font-weight: 500; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.kpi .k-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.kpi .k-val { font-size: 20px; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.kpi .k-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+.oracle { margin-bottom: 20px; }
+.oracle-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.oracle-title { font-size: 14px; font-weight: 600; color: var(--fg); display: flex; align-items: center; gap: 8px; }
+.oracle-sub { font-size: 12px; color: var(--muted); }
+.ask-row { display: flex; gap: 8px; align-items: center; }
+.ask-row input { flex: 1; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 13px; font: inherit; font-size: 13.5px; outline: none; }
+.ask-row input:focus { border-color: var(--accent); }
+.ask-row button[type="submit"] { background: var(--fg); color: var(--bg); border: 0; border-radius: 10px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.opts-drawer { margin-top: 8px; display: none; }
+.opts-drawer.open { display: block; }
+.opts-drawer input { width: 100%; background: var(--bg); color: var(--fg); border: 1px dashed var(--line); border-radius: 9px; padding: 7px 12px; font: inherit; font-size: 12px; outline: none; }
+.prompt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.prompt-bar button { border: 1px solid var(--line); background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.prompt-bar button:hover { color: var(--fg); border-color: var(--muted); }
+.prompt-bar .link-btn { border-style: dashed; margin-left: auto; }
+.oracle-out { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); display: none; }
+.oracle-out.visible { display: block; }
+.winner-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.winner-pick { font-size: 14.5px; font-weight: 650; color: var(--fg); }
+.winner-meta { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.why-line { font-size: 12px; color: var(--muted); margin-bottom: 12px; }
+.rank-row { display: grid; grid-template-columns: minmax(220px, 1.5fr) 1fr 48px; gap: 12px; align-items: center; margin: 7px 0; font-size: 12.5px; }
+.rank-row .opt-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rank-row.top .opt-name { font-weight: 600; color: var(--fg); }
+
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+.side-stack { display: flex; flex-direction: column; gap: 16px; }
 #tree, #mirror { overflow-x: auto; }
 .legend { color: var(--muted); font-size: 12px; display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
 .heat { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--cool), var(--warm)); display: inline-block; vertical-align: middle; }
 svg { display: block; max-width: 100%; height: auto; overflow: visible; }
 svg text { fill: var(--fg); font: 12px var(--font); paint-order: stroke; stroke: var(--panel); stroke-width: 4px; stroke-linejoin: round; }
 svg text.weight { fill: var(--muted); font-size: 11px; }
-.bar { display: grid; grid-template-columns: 110px 1fr 40px; gap: 8px; align-items: center; margin: 6px 0; }
-.bar .track { display: block; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
-.bar .fill { display: block; height: 100%; background: var(--fg); border-radius: 3px; }
-.bar .n { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+.bar { display: grid; grid-template-columns: 108px 1fr 42px; gap: 8px; align-items: center; margin: 7px 0; }
+.bar > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.track { display: block; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.fill { display: block; height: 100%; background: var(--fg); border-radius: 3px; }
+.n { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 11.5px; }
 .stat { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .stat:last-child { border-bottom: 0; }
-.stat span:last-child { font-variant-numeric: tabular-nums; }
-section { margin-top: 20px; }
+.stat span:last-child { font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12px; }
+.bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 20px; }
 .ledger { list-style: none; margin: 0; padding: 0; }
-.ledger li { display: grid; grid-template-columns: 70px 140px 1fr 90px; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ledger li { display: grid; grid-template-columns: 64px 110px 1fr 72px; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
 .ledger li:last-child { border-bottom: 0; }
 .denied { color: var(--muted); }
-.empty { color: var(--muted); padding: 24px 0; }
+.empty { color: var(--muted); padding: 10px 0; font-size: 12.5px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
-.chips button { border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 2px 10px; border-radius: 999px; cursor: pointer; }
-.chips button.on { color: var(--fg); border-color: var(--fg); }
+.chips button { border: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-size: 11.5px; padding: 2px 10px; border-radius: 999px; cursor: pointer; }
+.chips button.on { color: var(--fg); border-color: var(--fg); font-weight: 500; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 920px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid, .bottom-grid { grid-template-columns: 1fr; }
+}
+</style>
+<style id="theme-style">
+/*ATOSHI_THEME*/
 </style>
 </head>
 <body>
 <main>
   <header>
     <h1>Atoshi</h1>
-    <span class="sub">Your Twin, built on this Mac</span>
+    <span class="sub">Private Twin · On-Device</span>
     <span class="badge" id="backend"></span>
     <span class="spacer"></span>
-    <span class="toggle"><button data-view="now" class="on">Now</button><button data-view="long">Long-term</button></span>
+    <span class="toggle" id="theme-switcher" aria-label="Dashboard theme">
+      <button type="button" data-theme="default">Calm</button>
+      <button type="button" data-theme="cyberpunk">Cyberpunk</button>
+      <button type="button" data-theme="nord">Nord</button>
+      <button type="button" data-theme="terminal">Terminal</button>
+    </span>
+    <span class="toggle" aria-label="Time horizon">
+      <button type="button" data-view="now" class="on">Now</button>
+      <button type="button" data-view="long">Long-term</button>
+    </span>
   </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="k-label">Attended Time</div><div class="k-val" id="kpi-time">—</div><div class="k-sub" id="kpi-view-sub">Last 28 days (7d half-life)</div></div>
+    <div class="kpi"><div class="k-label">Primary Category</div><div class="k-val" id="kpi-cat">—</div><div class="k-sub" id="kpi-cat-sub">Top share of attention</div></div>
+    <div class="kpi"><div class="k-label">Deep Focus Median</div><div class="k-val" id="kpi-focus">—</div><div class="k-sub" id="kpi-focus-sub">Uninterrupted run</div></div>
+    <div class="kpi"><div class="k-label">Signal Coverage</div><div class="k-val" id="kpi-cov">—</div><div class="k-sub">Auto-labeled (zero raw text)</div></div>
+  </div>
+
+  <section class="panel oracle" aria-labelledby="oracle-heading">
+    <div class="oracle-head">
+      <div class="oracle-title" id="oracle-heading">Ask Your Twin</div>
+      <span class="oracle-sub" id="oracle-mode">Infers personal taste, movies, books, music &amp; focus choices strictly on-device</span>
+    </div>
+    <form id="ask-form">
+      <div class="ask-row">
+        <label for="ask-input" class="visually-hidden">Question for your Twin</label>
+        <input id="ask-input" type="text" autocomplete="off" placeholder="Ask anything — e.g. What is my favorite movie tonight?" value="What is my favorite movie tonight?">
+        <button type="submit">Infer</button>
+      </div>
+      <div class="opts-drawer" id="opts-drawer">
+        <label for="opts-input" class="visually-hidden">Optional comma-separated choices</label>
+        <input id="opts-input" type="text" autocomplete="off" placeholder="Optional custom options (comma-separated) — e.g. Arrival, The Grand Budapest Hotel, Free Solo, Oppenheimer">
+      </div>
+    </form>
+    <div class="prompt-bar">
+      <button type="button" data-q="What is my favorite movie tonight?">Favorite movie?</button>
+      <button type="button" data-q="What book should I read next based on my Twin?">Next book?</button>
+      <button type="button" data-q="What music soundtrack fits my deep focus sessions?">Focus music?</button>
+      <button type="button" data-q="What builder or thinker archetype am I?">My archetype?</button>
+      <button type="button" data-q="I have 10 minutes for a non-coding break — what fits me?">10m break idea?</button>
+      <button type="button" class="link-btn" id="toggle-opts">+ Compare custom options</button>
+    </div>
+    <div class="oracle-out" id="oracle-out" aria-live="polite">
+      <div class="winner-row">
+        <div class="winner-pick" id="oracle-winner"></div>
+        <div class="winner-meta" id="oracle-meta"></div>
+      </div>
+      <div class="why-line" id="oracle-why"></div>
+      <div id="oracle-ranks"></div>
+    </div>
+  </section>
 
   <div class="grid">
     <div class="panel">
-      <h2>Tree</h2>
-      <div class="legend"><span>thickness = time</span><span>warmth = how sure <span class="heat"></span></span></div>
+      <h2><span>Twin Tree</span><span class="legend"><span>thickness = time</span><span>warmth = confidence <span class="heat"></span></span></span></h2>
       <div class="chips" id="filters"></div>
       <div id="tree"></div>
     </div>
-    <div>
+    <div class="side-stack">
       <div class="panel"><h2>Where time goes</h2><div id="shares"></div></div>
-      <section class="panel"><h2>Task intents</h2><div id="intents"></div></section>
-      <section class="panel"><h2>Rhythm</h2><div id="habits"></div></section>
+      <div class="panel"><h2>Task intents</h2><div id="intents"></div></div>
+      <div class="panel"><h2>Focus rhythm</h2><div id="habits"></div></div>
     </div>
   </div>
 
-  <section class="panel"><h2>X Mirror</h2><div id="mirror"></div></section>
-  <section class="panel"><h2>Ledger · what Agents received</h2><ul class="ledger" id="ledger"></ul></section>
+  <div class="bottom-grid">
+    <section class="panel"><h2>X Mirror</h2><div id="mirror"></div></section>
+    <section class="panel"><h2>Agent Consent Ledger</h2><ul class="ledger" id="ledger"></ul></section>
+  </div>
 </main>
 
 <script>
@@ -85,7 +179,6 @@ function el(name, attrs = {}, parent) {
   return node;
 }
 
-// Confidence as warmth: mix the theme's cool and warm colours.
 const heat = (c) => `color-mix(in oklch, var(--warm) ${Math.round(c * 100)}%, var(--cool))`;
 
 function trim(node) {
@@ -95,18 +188,17 @@ function trim(node) {
   return { ...node, children };
 }
 
-// scale "root": thickness is a share of the whole (the Twin, one unit: time).
-// scale "siblings": thickness is relative to the biggest sibling (the Mirror's
-// facets measure different things).
-function drawTree(container, root, scale = "root") {
+function drawTree(container, root, scale = "root", emptyMsg = "Nothing recorded in this view yet.") {
   container.textContent = "";
   if (!root || !root.children?.length) {
-    container.innerHTML = '<div class="empty">Nothing yet. Browse a little, or build your Twin from history in the extension.</div>';
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    empty.textContent = emptyMsg;
+    container.appendChild(empty);
     return;
   }
   root = trim(root);
   const row = 26, pad = 10, charWidth = 6.6;
-  // Each column is as wide as its longest label.
   const widths = [];
   (function measure(node, d) {
     const text = node.name.length + (node.label ? node.label.length + 2 : 0);
@@ -146,7 +238,7 @@ function drawTree(container, root, scale = "root") {
       weight.textContent = node.label;
     }
     const tip = el("title", {}, label);
-    tip.textContent = `${node.name}${node.label ? `: ${node.label}` : ""} · sure ${(node.confidence * 100).toFixed(0)}%`;
+    tip.textContent = `${node.name}${node.label ? `: ${node.label}` : ""} · confidence ${(node.confidence * 100).toFixed(0)}%`;
   })(root);
 }
 
@@ -158,26 +250,41 @@ function bars(container, rows, unit) {
     bar.className = "bar";
     bar.innerHTML = `<span></span><span class="track"><span class="fill"></span></span><span class="n"></span>`;
     bar.children[0].textContent = name;
+    bar.children[0].title = name;
     bar.querySelector(".fill").style.width = `${(value / max) * 100}%`;
     bar.querySelector(".n").textContent = unit === "%" ? `${Math.round(value * 100)}%` : `${Math.round(value)}m`;
     container.appendChild(bar);
   }
 }
 
-let current = { view: "now", filter: "All" };
+let current = { view: "now", filter: "All", theme: data.active_theme || "default" };
+
+function setTheme(name) {
+  if (data.themes?.[name]) {
+    document.getElementById("theme-style").textContent = data.themes[name];
+    current.theme = name;
+  }
+  for (const btn of document.querySelectorAll("#theme-switcher button")) {
+    btn.classList.toggle("on", btn.dataset.theme === current.theme);
+  }
+}
 
 function renderTree() {
   const { view, filter } = current;
   const tree = filter === "All" ? data.views[view].tree : data.filters[filter]?.[view];
-  drawTree(document.getElementById("tree"), tree);
+  drawTree(document.getElementById("tree"), tree, "root", "No Episodes yet. Browse or run `atoshi ingest` to populate your Twin.");
   const chips = document.getElementById("filters");
   chips.textContent = "";
-  for (const name of ["All", ...Object.keys(data.filters)]) {
-    const chip = document.createElement("button");
-    chip.textContent = name;
-    chip.classList.toggle("on", name === filter);
-    chip.addEventListener("click", () => { current.filter = name; renderTree(); });
-    chips.appendChild(chip);
+  const names = Object.keys(data.filters);
+  if (names.length > 0) {
+    for (const name of ["All", ...names]) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.textContent = name;
+      chip.classList.toggle("on", name === filter);
+      chip.addEventListener("click", () => { current.filter = name; renderTree(); });
+      chips.appendChild(chip);
+    }
   }
 }
 
@@ -185,6 +292,16 @@ function render(view) {
   current.view = view;
   const twin = data.views[view];
   document.getElementById("backend").textContent = data.backend || "Offline · Model2Vec";
+
+  document.getElementById("kpi-time").textContent = twin.total_label || "0s";
+  document.getElementById("kpi-view-sub").textContent = view === "now" ? "Last 28 days (7d half-life)" : "All history (90d half-life)";
+  const topCat = twin.categories?.find(([c]) => c !== "Unclassified") || twin.categories?.[0];
+  document.getElementById("kpi-cat").textContent = topCat ? topCat[0] : "—";
+  document.getElementById("kpi-cat-sub").textContent = topCat ? `${Math.round(topCat[1] * 100)}% of active time` : "No active episodes yet";
+  document.getElementById("kpi-focus").textContent = `${twin.focus.median_minutes}m`;
+  document.getElementById("kpi-focus-sub").textContent = `Longest ${twin.focus.longest_minutes}m · ${twin.focus.breaks} breaks`;
+  document.getElementById("kpi-cov").textContent = `${Math.round(twin.classified_pct ?? 100)}%`;
+
   renderTree();
   bars(document.getElementById("shares"), twin.categories, "%");
   bars(document.getElementById("intents"), twin.intents || [], "%");
@@ -194,7 +311,7 @@ function render(view) {
     ["Median focus run", `${twin.focus.median_minutes} min`],
     ["Longest focus run", `${twin.focus.longest_minutes} min`],
     ["Breaks", twin.focus.breaks],
-    ["Checks", twin.checks],
+    ["Quick site re-checks", twin.checks],
   ]) {
     const stat = document.createElement("div");
     stat.className = "stat";
@@ -203,14 +320,188 @@ function render(view) {
     stat.children[1].textContent = value;
     habits.appendChild(stat);
   }
-  drawTree(document.getElementById("mirror"), data.mirror[view], "siblings");
-  for (const button of document.querySelectorAll(".toggle button")) button.classList.toggle("on", button.dataset.view === view);
+  drawTree(document.getElementById("mirror"), data.mirror[view], "siblings", "Browse x.com with the Brave extension to build your local X Mirror.");
+  for (const button of document.querySelectorAll("[data-view]")) button.classList.toggle("on", button.dataset.view === view);
 }
 
-for (const button of document.querySelectorAll(".toggle button")) button.addEventListener("click", () => render(button.dataset.view));
+// Offline client-side Twin Taste fallback when viewing a static exported HTML snapshot (`atoshi page`).
+function offlineInfer(question, customOptions) {
+  const t0 = performance.now();
+  const twin = data.views[current.view].total_seconds > 0 ? data.views[current.view] : data.views.long;
+  const catShare = (name) => (twin.categories?.find(([c]) => c === name)?.[1]) ?? 0;
+  const workAi = catShare("Work") + catShare("AI") + catShare("Reference");
+  const learn = catShare("Learning") + catShare("News");
+  const ent = catShare("Entertainment") + catShare("Social");
+  const longFocus = (twin.focus?.median_minutes ?? 0) >= 20 ? 1 : 0;
+
+  let domain = "Builder & Taste Archetype";
+  let opts = customOptions.length >= 2 ? customOptions : null;
+  if (!opts && question.includes(":")) {
+    const rhs = question.split(":")[1].split(/[,;|]/).map((s) => s.trim()).filter(Boolean);
+    if (rhs.length >= 2) { opts = rhs; domain = "Direct Comparison"; }
+  }
+  const q = question.toLowerCase();
+  if (!opts) {
+    if (/movie|film|cinema|watch|director|thriller|sci-fi|anime/.test(q)) {
+      domain = "Cinema & Film Inference";
+      opts = [
+        "Cerebral Sci-Fi & Machine Consciousness (Arrival · Ex Machina · Blade Runner 2049)",
+        "Systems, Science & High-Stakes Craft Drama (Oppenheimer · The Social Network · Interstellar)",
+        "Investigative & Cyber-Espionage Thriller (Sneakers · Citizenfour · Spotlight)",
+        "Architectural Symmetry & Indie Literary Wit (The Grand Budapest Hotel · Past Lives)",
+        "Hand-Crafted Atmospheric Animation (Spirited Away · Your Name · Spider-Verse)",
+        "Observational Mastery Documentary (Free Solo · Jiro Dreams of Sushi · Senna)",
+      ];
+    } else if (/book|novel|read|author|essay/.test(q)) {
+      domain = "Book & Long-Read Inference";
+      opts = [
+        "Hard Systems Sci-Fi & Speculative Philosophy (Ted Chiang's Exhalation · Project Hail Mary)",
+        "Engineering History & Computing Craft (The Soul of a New Machine · DDIA)",
+        "Deep Infrastructure & Institutional History (The Power Broker · Seeing Like a State)",
+        "Investigative Tech & Cryptography Non-Fiction (Countdown to Zero Day · Tracers in the Dark)",
+        "Design, Minimalism & Creative Process Essays (The Design of Everyday Things)",
+      ];
+    } else if (/music|song|album|soundtrack|audio|playlist/.test(q)) {
+      domain = "Music & Audio Vibe";
+      opts = [
+        "Minimal Dub-Techno & Modular Ambient Synth (steady pulse, zero vocals for deep focus)",
+        "Modern Neo-Classical & Cinematic Scores (Nils Frahm · Ólafur Arnalds · Hans Zimmer)",
+        "Cool Modal & Late-Night Acoustic Jazz Trio (Bill Evans · Miles Davis)",
+        "Instrumental Lo-Fi Hip-Hop & Warm Beats (relaxed coding flow)",
+        "In-Depth Engineering & Founder History Podcasts",
+      ];
+    } else if (/break|relax|rest|10m|10-min|10 min/.test(q)) {
+      domain = "Smart Recharge & Break";
+      opts = [
+        "Step away from screens: 10-minute walk + espresso/tea reset (zero notifications)",
+        "Short 6-minute visual craft, sports, or culinary mini-documentary (strictly non-coding)",
+        "One quick blitz chess puzzle or tactile brain-teaser",
+        "Listen to two calm instrumental tracks with eyes off the monitor",
+      ];
+    } else {
+      opts = [
+        "Systems & AI Craftsman — builds local-first tools, debugs deeply, gravitates toward specs & sci-fi",
+        "Design-Driven Product Builder — blends visual UI polish, rapid prototyping, and creative culture",
+        "Deep-Reading Researcher — prioritizes primary papers, essays, and synthesis over feeds",
+        "Curious Polymath Explorer — balances technical problem-solving with cinema, music, and threads",
+      ];
+    }
+  }
+
+  const topicNames = (twin.topics || []).map(([t]) => t.toLowerCase()).join(" ");
+  const hasSciFi = /science fiction|sci-fi/.test(topicNames);
+  const hasCS = /computer science|programming|artificial intelligence/.test(topicNames);
+  const raw = opts.map((o, idx) => {
+    const low = o.toLowerCase();
+    let s = 0.22 - idx * 0.015;
+    if (/sci-fi|consciousness|arrival|ted chiang/.test(low)) s += workAi * 1.15 + (hasSciFi ? 0.65 : 0) + (hasCS ? 0.35 : 0) + longFocus * 0.25;
+    if (/systems|oppenheimer|craft|ambient|dub-techno|engineering history/.test(low)) s += workAi * 1.05 + longFocus * 0.25;
+    if (/cyber-espionage|cryptography|investigative/.test(low)) s += workAi * 0.8 + learn * 0.5;
+    if (/documentary|history|non-fiction|jazz|classical|researcher/.test(low)) s += learn * 1.05 + longFocus * 0.2;
+    if (/animation|indie|symmetry|walk|espresso|polymath/.test(low)) s += ent * 0.85 + 0.15;
+    for (const [topic, share] of (twin.topics || [])) {
+      const words = topic.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length >= 5 && w !== "science");
+      if (words.some((w) => low.includes(w))) s += share * 1.25;
+    }
+    return s;
+  });
+  const m = Math.max(...raw);
+  const exps = raw.map((x) => Math.exp((x - m) / 0.42));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  const ranked = opts.map((option, i) => ({ option, probability: exps[i] / sum })).sort((a, b) => b.probability - a.probability);
+  const topCats = (twin.categories || []).filter(([c]) => c !== "Unclassified").slice(0, 2).map(([c, s]) => `${c} (${Math.round(s * 100)}%)`);
+  const topInts = (twin.intents || []).slice(0, 2).map(([i, s]) => `${i} (${Math.round(s * 100)}%)`);
+  const whyParts = [];
+  if (topCats.length) whyParts.push(`time in ${topCats.join(" & ")}`);
+  if (topInts.length) whyParts.push(`intents ${topInts.join(", ")}`);
+  if (twin.focus?.median_minutes > 0) whyParts.push(`${twin.focus.median_minutes}m median focus runs`);
+
+  return {
+    domain,
+    winner: ranked[0].option,
+    confidence: ranked[0].probability,
+    backend: data.backend || "Offline · Snapshot Twin Profile",
+    latency_ms: Math.max(1, Math.round(performance.now() - t0)),
+    why: whyParts.length ? `Inferred from ${whyParts.join(" · ")}` : "Cold-start Twin preview — browse or ingest signals to personalize.",
+    ranking: ranked,
+  };
+}
+
+function showOracleResult(res) {
+  const box = document.getElementById("oracle-out");
+  box.classList.add("visible");
+  document.getElementById("oracle-winner").textContent = `★ ${res.winner}`;
+  document.getElementById("oracle-meta").textContent = `${res.domain} · ${Math.round(res.confidence * 100)}% fit · ${res.backend} (${res.latency_ms} ms)`;
+  document.getElementById("oracle-why").textContent = res.why || "";
+  const ranks = document.getElementById("oracle-ranks");
+  ranks.textContent = "";
+  const maxP = Math.max(...res.ranking.map((r) => r.probability), 1e-9);
+  res.ranking.forEach((item, idx) => {
+    const row = document.createElement("div");
+    row.className = `rank-row${idx === 0 ? " top" : ""}`;
+    row.innerHTML = `<span class="opt-name"></span><span class="track"><span class="fill"></span></span><span class="n"></span>`;
+    row.children[0].textContent = item.option;
+    row.children[0].title = item.option;
+    row.querySelector(".fill").style.width = `${(item.probability / maxP) * 100}%`;
+    row.querySelector(".n").textContent = `${Math.round(item.probability * 100)}%`;
+    ranks.appendChild(row);
+  });
+}
+
+async function askTwin(question) {
+  const customRaw = document.getElementById("opts-input").value.trim();
+  const options = customRaw ? customRaw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  if (data.oracle?.url && data.oracle?.token) {
+    try {
+      const resp = await fetch(`${data.oracle.url}/api/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Atoshi-Token": data.oracle.token },
+        body: JSON.stringify({ question, options, view: current.view }),
+      });
+      if (resp.ok) {
+        const payload = await resp.json();
+        if (!payload.error) { showOracleResult(payload); return; }
+      }
+    } catch {
+      // Fall back cleanly to in-page inference if server closed.
+    }
+  }
+  showOracleResult(offlineInfer(question, options));
+}
+
+const askForm = document.getElementById("ask-form");
+const askInput = document.getElementById("ask-input");
+askInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    if (event.isComposing || event.keyCode === 229) return;
+    askForm.requestSubmit();
+  }
+});
+askForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const q = askInput.value.trim();
+  if (q) askTwin(q);
+});
+
+for (const chip of document.querySelectorAll(".prompt-bar [data-q]")) {
+  chip.addEventListener("click", () => {
+    askInput.value = chip.dataset.q;
+    askTwin(chip.dataset.q);
+  });
+}
+document.getElementById("toggle-opts").addEventListener("click", () => {
+  document.getElementById("opts-drawer").classList.toggle("open");
+});
+for (const btn of document.querySelectorAll("#theme-switcher button")) {
+  btn.addEventListener("click", () => setTheme(btn.dataset.theme));
+}
+for (const button of document.querySelectorAll("[data-view]")) {
+  button.addEventListener("click", () => render(button.dataset.view));
+}
 
 const ledger = document.getElementById("ledger");
-if (!data.ledger.length) ledger.innerHTML = '<li class="empty">No Agent has asked yet.</li>';
+if (!data.ledger.length) ledger.innerHTML = '<li class="empty" style="display:block">No external AI Agent has requested access yet.</li>';
 for (const entry of data.ledger) {
   const li = document.createElement("li");
   li.innerHTML = "<span></span><span></span><span></span><span></span>";
@@ -222,7 +513,9 @@ for (const entry of data.ledger) {
   ledger.appendChild(li);
 }
 
+setTheme(current.theme);
 render("now");
+askTwin(askInput.value);
 </script>
 </body>
 </html>

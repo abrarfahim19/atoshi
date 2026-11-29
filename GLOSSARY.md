@@ -82,6 +82,10 @@ _Avoid_: Plugin, pass, insight
 The local model that answers a question about the user's state by picking among fixed options, with a calibrated probability for each, in the style of Jev.
 _Avoid_: RLCD model, classifier, LLM
 
+**Learned Label**:
+A Category and Topic chosen once by the local Decision Model for an unmatched app or site and cached in `learned-labels.tsv`, so future Episodes there are labeled automatically without manual setup.
+_Avoid_: Custom rule, manual tag
+
 ### The Twin
 
 **Twin**:
@@ -115,7 +119,7 @@ The user's permission for one Agent to use one part of the Twin, at one disclosu
 _Avoid_: Permission, token, scope
 
 **Ask**:
-An Agent's question to the Twin, with options or items to rank; Atoshi answers locally and the Agent receives only the answer.
+A question to the Twin—from an Agent or from the user directly ("Ask Your Twin")—with options or items to rank; Atoshi answers locally and returns only the calibrated choice.
 _Avoid_: Query, request
 
 **Read**:

@@ -15,12 +15,12 @@ tuning:
 evaluation:
   llm_as_a_judge_model_name: zai.glm-5.3-low-thinking
 synthgen:
-  train_generation_target: 1500
+  train_generation_target: 2400
   num_positive_exemplars_per_generation: 2
   validation_similarity_threshold: 0.9
   mutators:
   - name: scenario
-    description: which Atoshi Digital Twin decision slice and hard-negative nuance to generate
+    description: which Atoshi v0.2 Digital Twin decision slice and hard-negative nuance to generate
     values:
     - "for Task Intent (8 options A-H) where an error, failed test, crash, or exception in terminal/editor leads into docs, StackOverflow, GitHub issues, or a technical YouTube video, so the correct option is Debugging & Error Triage"
     - "for Task Intent (8 options A-H) where the user inspects GitHub/GitLab pull requests, diffs, or commits with low keystrokes (keys < 40) and high scroll depth, so the correct option is PR & Code Review"
@@ -29,9 +29,12 @@ synthgen:
     - "for Task Intent (8 options A-H) where the user is actively typing prose, notes, docs, messages, or code with high keystrokes (keys >= 150), so the correct option is Drafting & Authoring"
     - "for Task Intent (8 options A-H) where the user explores search queries, Hacker News/Reddit/X discussion threads, or multi-source comparisons, so the correct option is Topic & Thread Research"
     - "for Task Intent (8 options A-H) where the user compares product pages, prices, hardware specs, or marketplace reviews to make a purchase, so the correct option is Comparative Shopping"
-    - "for Task Intent (8 options A-H) where the user scrolls social home timelines or short-form video clips with brief attention and near-zero typing, so the correct option is Passive Feed Skimming"
-    - "for Unknown-Site Category (9 options A-I: Work, Learning, Reference, News, Social, Entertainment, Shopping, AI, Unclassified) on an uncommon domain or localhost/captive portal"
-    - "for a context-aware Agent Ask (4 options A-D) over sanitized Twin totals with an explicit situational constraint (short break after long coding, 'no tech/AI' negation, distraction/low-focus state, or specific format request)"
+    - "for Task Intent (8 options A-H) where the user scrolls social home timelines or short-form video clips with brief per-item attention and near-zero typing, so the correct option is Passive Feed Skimming"
+    - "for Unknown Site Category (9 options A-I: Work, Learning, Reference, News, Social, Entertainment, Shopping, AI, Unclassified) on an uncommon web domain across Work/Learning/Reference/AI/News"
+    - "for Unknown Site Category (9 options A-I: Work, Learning, Reference, News, Social, Entertainment, Shopping, AI, Unclassified) on an uncommon web domain across Social/Entertainment/Shopping or localhost/captive-portal Unclassified"
+    - "for Unknown Native Desktop or CLI App Category (9 options A-I, Criterion: 'Which Category best fits this unknown desktop or CLI application?') with `native` shape across IDEs, Docker/system tools, Anki/study apps, media players/DAWs, AI desktop clients, or OS lock screens like loginwindow -> Unclassified"
+    - "for a context-aware Agent Ask (4 options A-D) over sanitized Twin totals with an explicit situational constraint (short break after long coding, 'strictly outside tech/AI' negation, low-focus/high-checks state, or direct engineering match)"
+    - "for an 'Ask Your Twin' Personal Taste & Media Inference question (4-6 options) asking 'What movie/film vibe would I enjoy most tonight?', 'Which book or essay matches my Twin?', 'What music fits my focus state?', or 'What builder/reader archetype am I?' inferred from multi-signal Twin + X Mirror evidence"
     target_distribution:
     - 2
     - 2
@@ -41,16 +44,19 @@ synthgen:
     - 2
     - 1
     - 2
+    - 3
+    - 3
     - 4
+    - 3
     - 4
   - name: answer_slot
     description: shuffle the options list so the single correct option sits at this letter position
     values:
     - "formatted with options shuffled so the single correct answer is at letter A or B"
     - "formatted with options shuffled so the single correct answer is at letter C or D"
-    - "formatted with options shuffled so the single correct answer is at letter E, F, G, or H when 8+ options are present (or B/D when 4 options are present)"
+    - "formatted with options shuffled so the single correct answer is at letter E, F, G, H, or I when 6+ options are present (or B/D when 4 options are present)"
     target_distribution:
     - 1
     - 1
     - 1
-  validation_instructions: Read the Evidence, Criterion, and lettered Options (A-P) and work out the single best uppercase option letter yourself using the Rules in the task description before reading the assistant answer. Reject the example if your chosen letter differs from the assistant answer, if the answer is anything other than a single uppercase letter present in Options, if Options has duplicate choices, or if the Evidence explicitly writes the answer label name.
+  validation_instructions: Read the Evidence, Criterion, and lettered Options (A-P) and work out the single best uppercase option letter yourself using the Rules in the task description before reading the assistant answer. Reject the example if your chosen letter differs from the assistant answer, if the answer is anything other than a single uppercase letter present in Options, if Options has duplicate choices, or if the Evidence explicitly writes the exact winning option label string.
