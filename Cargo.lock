@@ -14,7 +14,7 @@ dependencies = [
 
 [[package]]
 name = "atoshi"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "atoshi-core",
  "atoshi-sensors-macos",
@@ -32,7 +32,7 @@ dependencies = [
 
 [[package]]
 name = "atoshi-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chacha20poly1305",
  "serde_json",
@@ -41,11 +41,11 @@ dependencies = [
 
 [[package]]
 name = "atoshi-sensors-linux"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "atoshi-sensors-macos"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "atoshi-core",
  "block2",
