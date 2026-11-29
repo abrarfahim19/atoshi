@@ -5,6 +5,7 @@ mod access;
 mod agent;
 mod backends;
 mod browser;
+mod cloud_chat;
 mod consent;
 #[cfg(target_os = "macos")]
 mod dashboard;
@@ -36,7 +37,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atoshi_core::x::{XBatch, XLog, XPost};
 use atoshi_core::{Category, Episode, EpisodeBuilder, Intent, Record, Rules, Signal, SignalKind, Source, Store};
 
-const USAGE: &str = "usage: atoshi [pause | resume | status | settings [status|enable <Class>|disable <Class>|preset <name>] | chat [--long] <question> | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
+const USAGE: &str = "usage: atoshi [pause | resume | status | settings [status|enable <Class>|disable <Class>|preset <name>] | provider [status|local|set <gemini|claude|openai|custom> --key <k> --accept-risk|test|clear] | chat [--long] <question> | ingest [json] | theme [list|default|cyberpunk|<file.css>] | backend [status|auto|distil|gemini|embed] | decide --evidence <state> --question <q> <opt1> <opt2>... | twin [--long] [--x] | ledger | page <file.html> | snapshot <out.png> | export <folder> [--domains] [--authors] [--private] | mcp | native-host | install-native-host <extension-id>]";
 
 /// How often presence is sampled and held Episodes are released (≤ 0.1 wakeups/s).
 const TICK: Duration = Duration::from_secs(10);
@@ -72,6 +73,7 @@ fn main() -> ExitCode {
         }
         Some("install-native-host") => install::native_host(args.get(1).map(String::as_str)),
         Some("settings") => ui_api::settings_cmd(&args[1..]),
+        Some("provider") => cloud_chat::provider_cmd(&args[1..]),
         Some("chat" | "ask-twin") => ui_api::chat_cmd(&args[1..]),
         Some("ingest") => relay::ingest(&args[1..]),
         Some("theme") => view::theme_cmd(&args[1..]),

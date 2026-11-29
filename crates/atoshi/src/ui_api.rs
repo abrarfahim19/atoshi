@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime};
 
-use atoshi_core::insights::{TwinDigest, analyze_question};
+use atoshi_core::insights::{ChatTurn, TwinDigest, analyze_question_with_history, route_question};
 use atoshi_core::store::random_bytes;
 use atoshi_core::twin::View;
 use atoshi_core::x::XLog;
@@ -16,7 +16,7 @@ use atoshi_core::{Category, Store};
 use serde_json::{Value, json};
 
 use crate::backends::{ActiveDecider, active_backend};
-use crate::{data, key, paths, show, view};
+use crate::{cloud_chat, data, key, paths, show, view};
 
 #[derive(Debug, Clone)]
 pub struct UiEndpoint {
@@ -71,7 +71,7 @@ fn hex_encode(bytes: &[u8]) -> String {
 
 fn handle_http(mut stream: TcpStream, expected_token: &str) -> Result<(), String> {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
 
     let (method, path, headers, body) = read_http_request(&mut stream)?;
     if method == "OPTIONS" {
@@ -128,6 +128,40 @@ pub fn dispatch_api(method: &str, path: &str, body: &[u8]) -> (u16, Value) {
                 Err(err) => (400, json!({"error": err})),
             }
         }
+        ("POST", "/api/provider") => {
+            let Ok(req) = serde_json::from_slice::<Value>(body) else {
+                return (400, json!({"error": "invalid JSON body"}));
+            };
+            match cloud_chat::apply_update(&req).and_then(|_| view::current_data_json()) {
+                Ok(state) => (200, state),
+                Err(err) => (400, json!({"error": err})),
+            }
+        }
+        ("POST", "/api/provider/test") => {
+            let req = serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+            let mut cfg = cloud_chat::load_config();
+            if let Some(p) = req.get("provider").and_then(Value::as_str) {
+                match cloud_chat::ChatProviderKind::parse(p) {
+                    Ok(kind) => cfg.provider = kind,
+                    Err(err) => return (400, json!({"error": err})),
+                }
+            }
+            if let Some(k) = req.get("api_key").and_then(Value::as_str)
+                && !k.trim().is_empty()
+            {
+                cfg.api_key = k.trim().to_string();
+            }
+            if let Some(m) = req.get("model").and_then(Value::as_str) {
+                cfg.model = m.trim().to_string();
+            }
+            if let Some(u) = req.get("base_url").and_then(Value::as_str) {
+                cfg.base_url = u.trim().to_string();
+            }
+            match cloud_chat::test_connection(&cfg) {
+                Ok(message) => (200, json!({ "ok": true, "message": message })),
+                Err(err) => (400, json!({ "ok": false, "error": err })),
+            }
+        }
         ("POST", "/api/chat") => {
             let Ok(req) = serde_json::from_slice::<Value>(body) else {
                 return (400, json!({"error": "invalid JSON body"}));
@@ -140,7 +174,8 @@ pub fn dispatch_api(method: &str, path: &str, body: &[u8]) -> (u16, Value) {
                 Some("long") => View::LongTerm,
                 _ => View::Now,
             };
-            match run_chat_query(question, view_mode) {
+            let history = parse_history(req.get("history"));
+            match run_chat_query(question, view_mode, &history) {
                 Ok(reply) => (200, reply),
                 Err(err) => (500, json!({"error": err})),
             }
@@ -149,13 +184,40 @@ pub fn dispatch_api(method: &str, path: &str, body: &[u8]) -> (u16, Value) {
     }
 }
 
+fn parse_history(val: Option<&Value>) -> Vec<ChatTurn> {
+    let Some(arr) = val.and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .rev()
+        .take(10)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .filter_map(|item| {
+            let role = item.get("role").and_then(Value::as_str)?.trim().to_ascii_lowercase();
+            if role != "user" && role != "assistant" {
+                return None;
+            }
+            let content = item.get("content").and_then(Value::as_str)?.trim();
+            if content.is_empty() {
+                return None;
+            }
+            let bounded: String = content.chars().take(1200).collect();
+            let lens = item.get("lens").and_then(Value::as_str).map(|s| s.trim().to_string());
+            Some(ChatTurn { role, content: bounded, lens })
+        })
+        .collect()
+}
+
 /// Executes the full Personal Twin Chat pipeline:
 /// 1. Loads sealed `Record`s + `XBatch`es and filters by `TrackingSettings`.
-/// 2. Computes deterministic `TwinDigest` metrics in Rust.
-/// 3. Queries the active Decision Model (`Distil Qwen3-0.6B` / `Gemini` / `Model2Vec`)
-///    for calibrated query routing + behavioural diagnosis.
-/// 4. Optionally attaches a digit-verified grounded takeaway sentence from local `llama-server`.
-pub fn run_chat_query(question: &str, view_mode: View) -> Result<Value, String> {
+/// 2. Computes deterministic `TwinDigest` metrics & animated chart `visuals` in Rust.
+/// 3. If the user explicitly opted into a BYOK External Analyst (`Gemini` / `Claude` /
+///    `OpenAI` / `Custom`), queries that provider with the privacy-scrubbed Twin dossier
+///    and multi-turn `history`, attaching deterministic charts alongside the reply.
+/// 4. Otherwise runs Atoshi's 100% private local calibrated SLM (`Qwen3-0.6B` / `Model2Vec`).
+pub fn run_chat_query(question: &str, view_mode: View, history: &[ChatTurn]) -> Result<Value, String> {
     let started = Instant::now();
     let key = key::store_key().map_err(|e| e.to_string())?;
     let all_records = Store::open(paths::data_dir().join("episodes"), &key)
@@ -172,16 +234,48 @@ pub fn run_chat_query(question: &str, view_mode: View) -> Result<Value, String> 
     let digest = TwinDigest::build(&records, &batches, SystemTime::now(), view_mode, &show::local_hour);
     let decider = ActiveDecider::current(None);
     let (_, backend_label) = active_backend(None);
-    let analysis = analyze_question(&decider, &digest, question);
+    let provider_cfg = cloud_chat::load_config();
+    let view_str = match view_mode {
+        View::Now => "now",
+        View::LongTerm => "long",
+    };
 
+    if provider_cfg.is_cloud_ready() && digest.total_attended_secs >= 5.0 {
+        let lens = route_question(&decider, question);
+        let reply = cloud_chat::query_cloud(&provider_cfg, &digest, question, history)?;
+        let visuals = digest.build_visuals(lens);
+        let follow_ups = if reply.follow_ups.is_empty() {
+            digest.suggest_follow_ups(lens)
+        } else {
+            reply.follow_ups
+        };
+        let latency_ms = started.elapsed().as_millis() as u64;
+        return Ok(json!({
+            "lens": lens.title(),
+            "diagnosis": reply.diagnosis,
+            "confidence_pct": (digest.confidence * 100.0).round() as u8,
+            "headline": reply.headline,
+            "slm_note": reply.takeaway,
+            "evidence": reply.evidence,
+            "actions": reply.actions,
+            "visuals": visuals,
+            "follow_ups": follow_ups,
+            "backend": provider_cfg.active_label(&backend_label),
+            "provider": provider_cfg.provider.as_str(),
+            "is_cloud": true,
+            "latency_ms": latency_ms,
+            "view": view_str,
+        }));
+    }
+
+    let analysis = analyze_question_with_history(&decider, &digest, question, history);
     let latency_ms = started.elapsed().as_millis() as u64;
     let mut out = analysis.to_json();
     out["backend"] = json!(backend_label);
+    out["provider"] = json!("local");
+    out["is_cloud"] = json!(false);
     out["latency_ms"] = json!(latency_ms);
-    out["view"] = json!(match view_mode {
-        View::Now => "now",
-        View::LongTerm => "long",
-    });
+    out["view"] = json!(view_str);
     Ok(out)
 }
 
@@ -349,12 +443,13 @@ pub fn chat_cmd(args: &[String]) -> ExitCode {
         eprintln!("usage: atoshi chat [--long] <question>");
         return ExitCode::from(2);
     }
-    match run_chat_query(&question, view_mode) {
+    match run_chat_query(&question, view_mode, &[]) {
         Ok(res) => {
             println!(
-                "[{} · {} · {}% conf · {} ms]",
+                "[{} · {} · {} · {}% conf · {} ms]",
                 res["lens"].as_str().unwrap_or("Twin"),
                 res["diagnosis"].as_str().unwrap_or(""),
+                res["backend"].as_str().unwrap_or("Local SLM"),
                 res["confidence_pct"].as_u64().unwrap_or(0),
                 res["latency_ms"].as_u64().unwrap_or(0)
             );

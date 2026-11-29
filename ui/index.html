@@ -49,18 +49,30 @@ section { margin-top: 20px; }
 .chips button:hover { color: var(--fg); border-color: var(--muted); }
 .chips button.on { color: var(--fg); border-color: var(--fg); }
 
-/* Ask Twin (SLM Chat) */
-.chat-shell { display: flex; flex-direction: column; min-height: 540px; }
+/* Ask Twin (SLM / BYOK Chat + Animated Visuals) */
+.chat-shell { display: flex; flex-direction: column; min-height: 560px; }
+.chat-header-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
+.chat-header-bar h2 { margin: 0; }
+.badge-cloud { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 55%, var(--line)); background: color-mix(in srgb, var(--warm) 10%, var(--panel)); }
+.badge-local { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
 .prompt-starters { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.prompt-starters button { border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 999px; cursor: pointer; transition: transform 0.1s ease, border-color 0.15s ease; }
-.prompt-starters button:hover { border-color: var(--accent); }
-.chat-log { flex: 1; display: flex; flex-direction: column; gap: 14px; max-height: 520px; overflow-y: auto; padding: 4px 2px 12px; }
+.prompt-starters button, .followup-chips button { border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 999px; cursor: pointer; transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease; }
+.prompt-starters button:hover, .followup-chips button:hover { border-color: var(--accent); transform: translateY(-1px); }
+.chat-log { flex: 1; display: flex; flex-direction: column; gap: 14px; max-height: 580px; overflow-y: auto; padding: 4px 2px 12px; scroll-behavior: smooth; }
 .chat-empty { border: 1px dashed var(--line); border-radius: 12px; padding: 22px; color: var(--muted); line-height: 1.6; }
 .chat-empty strong { color: var(--fg); }
-.msg-user { align-self: flex-end; max-width: 78%; background: var(--fg); color: var(--bg); padding: 9px 14px; border-radius: 14px 14px 3px 14px; font-weight: 500; word-break: break-word; }
-.msg-bot { align-self: stretch; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-.msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+@keyframes msgSlideIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pulseDot { 0%, 80%, 100% { opacity: 0.25; transform: scale(0.8); } 40% { opacity: 1; transform: scale(1.1); } }
+.msg-user { align-self: flex-end; max-width: 78%; background: var(--fg); color: var(--bg); padding: 9px 14px; border-radius: 14px 14px 3px 14px; font-weight: 500; word-break: break-word; animation: msgSlideIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.msg-bot { align-self: stretch; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 15px 17px; display: flex; flex-direction: column; gap: 11px; animation: msgSlideIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.msg-thinking { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.thinking-dots { display: inline-flex; gap: 4px; }
+.thinking-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulseDot 1.2s infinite ease-in-out; }
+.thinking-dots span:nth-child(2) { animation-delay: 0.18s; }
+.thinking-dots span:nth-child(3) { animation-delay: 0.36s; }
+.msg-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 11px; color: var(--muted); font-family: var(--mono); }
 .msg-tag { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--fg); font-weight: 600; }
+.msg-tag-cloud { border-color: color-mix(in srgb, var(--warm) 60%, var(--line)); color: var(--warm); }
 .msg-headline { font-size: 13.5px; line-height: 1.55; color: var(--fg); }
 .msg-note { font-size: 12.5px; color: var(--muted); border-left: 2px solid var(--warm); padding-left: 10px; }
 .msg-section-title { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 2px; }
@@ -68,17 +80,92 @@ section { margin-top: 20px; }
 .msg-actions { display: flex; flex-direction: column; gap: 6px; }
 .msg-action-item { display: flex; gap: 9px; align-items: baseline; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; font-size: 12.5px; }
 .msg-action-num { font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--warm); flex-shrink: 0; }
+.followup-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.followup-chips button { font-size: 11.5px; color: var(--muted); padding: 4px 11px; }
+.followup-chips button:hover { color: var(--fg); }
+
+/* Animated Inline Visualizations inside Chat Cards */
+.viz-stack { display: flex; flex-direction: column; gap: 10px; margin: 2px 0; }
+.viz-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.viz-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.viz-title { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); gap: 8px; }
+.kpi-tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.kpi-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.kpi-val { font-size: 18px; font-weight: 700; font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--fg); line-height: 1.25; }
+.kpi-tile.tone-accent .kpi-val { color: var(--accent); }
+.kpi-tile.tone-warm .kpi-val { color: var(--warm); }
+.kpi-sub { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.donut-wrap { display: flex; align-items: center; gap: 16px; }
+.donut-svg { width: 108px; height: 108px; flex-shrink: 0; overflow: visible; }
+.donut-track { fill: none; stroke: var(--line); stroke-width: 11; }
+.donut-seg { fill: none; stroke-width: 11; stroke-linecap: butt; transition: stroke-dashoffset 0.75s cubic-bezier(0.22, 1, 0.36, 1); }
+.donut-center-val { font-size: 18px; font-weight: 700; font-family: var(--mono); fill: var(--fg); stroke: none; text-anchor: middle; dominant-baseline: central; }
+.donut-center-lbl { font-size: 9.5px; fill: var(--muted); stroke: none; text-anchor: middle; text-transform: uppercase; letter-spacing: 0.06em; }
+.donut-legend { display: flex; flex-direction: column; gap: 6px; flex: 1; min-width: 0; }
+.donut-leg-row { display: flex; align-items: center; gap: 7px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.donut-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.donut-leg-val { margin-left: auto; color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.vbar-list { display: flex; flex-direction: column; gap: 8px; }
+.vbar-item { display: flex; flex-direction: column; gap: 4px; }
+.vbar-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.vbar-name { font-weight: 600; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vbar-val { font-family: var(--mono); color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.vbar-track { height: 7px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.vbar-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1); }
+.vbar-fill.tone-accent { background: var(--accent); }
+.vbar-fill.tone-warm { background: var(--warm); }
+.vbar-fill.tone-cool { background: var(--cool); }
+.vbar-fill.tone-muted { background: var(--muted); }
+.rhythm-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; align-items: end; padding-top: 6px; }
+.rhythm-col { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.rhythm-bar-box { width: 100%; max-width: 44px; height: 84px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; padding: 2px; gap: 2px; }
+.rhythm-seg { width: 100%; height: 0%; border-radius: 5px; transition: height 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+.rhythm-seg.deep { background: var(--accent); }
+.rhythm-seg.waste { background: var(--warm); }
+.rhythm-lbl { font-size: 11px; font-weight: 600; color: var(--fg); text-align: center; }
+.rhythm-sub { font-size: 10px; color: var(--muted); font-family: var(--mono); text-align: center; }
+.rhythm-tag { font-size: 9.5px; font-family: var(--mono); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.rhythm-tag.peak { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
+.rhythm-tag.leak { color: var(--warm); border-color: color-mix(in srgb, var(--warm) 55%, var(--line)); }
+.gauge-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+.gauge-big { font-size: 15px; font-weight: 700; font-family: var(--mono); color: var(--fg); }
+.gauge-track { height: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.gauge-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, var(--cool), var(--accent), var(--warm)); transition: width 0.72s cubic-bezier(0.22, 1, 0.36, 1); }
+.gauge-note { font-size: 11.5px; color: var(--muted); margin-top: 7px; font-family: var(--mono); }
+
 .chat-form { display: flex; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 .chat-input { flex: 1; border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; padding: 10px 14px; border-radius: 10px; outline: none; }
 .chat-input:focus { border-color: var(--accent); }
-.btn-primary, .btn-ghost { border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; transition: opacity 0.15s ease, border-color 0.15s ease; }
+.btn-primary, .btn-ghost, .btn-danger { border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; transition: opacity 0.15s ease, border-color 0.15s ease; }
 .btn-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.btn-primary:disabled { opacity: 0.45; cursor: default; }
+.btn-primary:disabled, .btn-ghost:disabled { opacity: 0.45; cursor: default; }
 .btn-ghost { background: none; color: var(--muted); }
 .btn-ghost:hover { color: var(--fg); border-color: var(--muted); }
+.btn-danger { background: none; color: var(--warm); border-color: color-mix(in srgb, var(--warm) 50%, var(--line)); }
+.btn-danger:hover { border-color: var(--warm); }
 .link-btn { border: 0; background: none; color: var(--warm); font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
 
-/* Settings (Class Filter) */
+/* Settings (BYOK Cloud Provider + Class Filter) */
+.provider-panel { margin-bottom: 18px; display: flex; flex-direction: column; gap: 14px; }
+.provider-top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.provider-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+.provider-pills button { border: 1px solid var(--line); background: var(--bg); color: var(--muted); font: inherit; font-weight: 500; font-size: 12.5px; padding: 6px 13px; border-radius: 999px; cursor: pointer; transition: all 0.15s ease; }
+.provider-pills button:hover { color: var(--fg); border-color: var(--muted); }
+.provider-pills button.on { background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 600; }
+.risk-banner { border: 1px solid color-mix(in srgb, var(--warm) 55%, var(--line)); background: color-mix(in srgb, var(--warm) 9%, var(--bg)); color: var(--fg); border-radius: 10px; padding: 11px 14px; font-size: 12px; line-height: 1.5; }
+.risk-banner strong { color: var(--warm); }
+.provider-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.field-group { display: flex; flex-direction: column; gap: 5px; }
+.field-group label { font-size: 11.5px; font-weight: 600; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+.field-input { border: 1px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-family: var(--mono); font-size: 12.5px; padding: 8px 12px; border-radius: 9px; outline: none; }
+.field-input:focus { border-color: var(--accent); }
+.risk-check { display: flex; align-items: flex-start; gap: 9px; font-size: 12.5px; color: var(--fg); cursor: pointer; line-height: 1.45; }
+.risk-check input { margin-top: 3px; accent-color: var(--warm); width: 15px; height: 15px; flex-shrink: 0; }
+.provider-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.provider-feedback { font-size: 12px; font-family: var(--mono); color: var(--muted); }
+.provider-feedback.ok { color: var(--accent); }
+.provider-feedback.err { color: var(--warm); }
 .settings-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
 .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 18px; }
 .class-list { display: flex; flex-direction: column; }
@@ -134,9 +221,15 @@ section { margin-top: 20px; }
   <div id="tab-chat" class="tab-pane">
     <div class="grid">
       <div class="panel chat-shell">
-        <h2>Ask Twin · Grounded Personal SLM Analyst</h2>
+        <div class="chat-header-bar">
+          <h2>Ask Twin · Personal Analyst</h2>
+          <span class="badge badge-local" id="chat-engine-badge">Local SLM · 100% On-Device</span>
+          <span class="badge" id="chat-turns-badge">Context · 0 turns</span>
+          <span class="spacer"></span>
+          <button type="button" class="link-btn" id="chat-switch-engine" style="font-size:12px">Configure API Key / Model</button>
+        </div>
         <div id="chat-offline-note" class="notice-banner" style="display:none">
-          Static snapshot mode: open this dashboard from the running Atoshi menu-bar app (<strong>◉ → Open Twin</strong>) to run live interactive SLM queries.
+          Static snapshot mode: open this dashboard from the running Atoshi menu-bar app (<strong>◉ → Open Twin</strong>) to run live interactive queries.
         </div>
         <div class="prompt-starters" id="prompt-starters">
           <button type="button" data-q="Where do I usually waste my time on?">Where do I waste time?</button>
@@ -147,14 +240,14 @@ section { margin-top: 20px; }
         </div>
         <div class="chat-log" id="chat-log">
           <div class="chat-empty" id="chat-welcome">
-            <strong>Direct, deterministic answers from your own history.</strong><br>
-            Every query computes exact durations, focus runs, switch triggers, and check loops from your sealed store, then runs Atoshi's calibrated SLM to diagnose patterns without generic fluff or invented numbers. Pick a starter above or ask anything below.
+            <strong>Direct, visual, context-aware answers from your own history.</strong><br>
+            Every reply grounds itself in your exact sealed Episodes, attaches animated inline charts for your real numbers, and keeps conversational context so you can ask follow-ups naturally. Runs 100% offline on Atoshi's SLM by default — or connect your own Gemini, Claude, or ChatGPT API key in Settings.
           </div>
         </div>
         <form class="chat-form" id="chat-form">
-          <input class="chat-input" id="chat-input" type="text" autocomplete="off" placeholder="Ask your Twin — e.g. 'Where do I usually waste my time on?' or 'How can I invest my time better?'">
-          <button class="btn-primary" id="chat-send" type="submit">Ask SLM</button>
-          <button class="btn-ghost" id="chat-clear" type="button">Clear</button>
+          <input class="chat-input" id="chat-input" type="text" autocomplete="off" placeholder="Ask your Twin — e.g. 'Where do I usually waste my time on?' or follow up on the last reply">
+          <button class="btn-primary" id="chat-send" type="submit">Ask Twin</button>
+          <button class="btn-ghost" id="chat-clear" type="button">New Chat</button>
         </form>
       </div>
       <div>
@@ -165,9 +258,9 @@ section { margin-top: 20px; }
         <section class="panel">
           <h2>How Answers Stay Honest</h2>
           <div class="sub" style="font-size:12px;line-height:1.55">
-            1. <strong>Exact Rust Digest:</strong> durations, shares, check loops, and focus switches are calculated deterministically.<br>
-            2. <strong>Calibrated SLM:</strong> your active Decision Model scores behavioural hypotheses at <code>T=1.80</code>.<br>
-            3. <strong>Class Filter Aware:</strong> anything muted in <button type="button" class="link-btn" id="jump-settings">Settings</button> is excluded automatically.
+            1. <strong>Exact Rust Digest &amp; Charts:</strong> every chart, duration, check loop, and switch reflex is calculated deterministically.<br>
+            2. <strong>Multi-Turn Memory:</strong> follow-ups carry your recent chat context seamlessly across turns.<br>
+            3. <strong>Privacy Choice:</strong> runs 100% offline on Atoshi's SLM by default; optional third-party API keys live in <button type="button" class="link-btn" id="jump-settings">Settings</button> at your own risk.
           </div>
         </section>
       </div>
@@ -175,10 +268,58 @@ section { margin-top: 20px; }
   </div>
 
   <div id="tab-settings" class="tab-pane">
+    <div id="settings-offline-note" class="notice-banner" style="display:none">
+      Static snapshot mode: open <strong>◉ → Open Twin</strong> from the running Atoshi menu-bar app (or use <code>atoshi settings</code> / <code>atoshi provider</code> in the terminal) to change settings live.
+    </div>
+
+    <div class="panel provider-panel">
+      <div class="provider-top">
+        <div>
+          <strong style="font-size:14px">AI Analyst Engine · Bring Your Own API Key (Optional)</strong>
+          <div class="sub" style="font-size:12px">Atoshi's Local SLM keeps 100% of your data private on this Mac. Optionally plug in your own Gemini, Claude, ChatGPT, or OpenAI-compatible key to analyse your Twin in Ask Twin.</div>
+        </div>
+        <span class="spacer"></span>
+        <span class="badge" id="provider-active-badge">Local SLM</span>
+      </div>
+
+      <div class="provider-pills" id="provider-pills"></div>
+
+      <div id="provider-cloud-box" style="display:none;flex-direction:column;gap:12px">
+        <div class="risk-banner">
+          <strong>Privacy Notice — At Your Own Risk:</strong> The entire point of Atoshi's Local SLM is zero-cloud privacy. If you enable a third-party provider, Ask Twin sends your <strong>aggregated Twin summary</strong> (excluding <code>Private</code> categories, raw keystrokes, and screen contents) plus your chat messages over HTTPS to that provider's servers under their privacy policy. Your API key is stored locally in <code>chat_provider.json</code> (<code>0600</code>) and never synced.
+        </div>
+        <div class="provider-fields">
+          <div class="field-group">
+            <label for="provider-key">API Key <span id="provider-key-hint" class="tab-pill"></span></label>
+            <input class="field-input" id="provider-key" type="password" autocomplete="off" placeholder="Paste your API key">
+          </div>
+          <div class="field-group">
+            <label for="provider-model">Model <span class="tab-pill" id="provider-model-default"></span></label>
+            <input class="field-input" id="provider-model" type="text" autocomplete="off" placeholder="Leave blank for default">
+          </div>
+          <div class="field-group" id="provider-url-group" style="display:none">
+            <label for="provider-url">Base URL (OpenAI-Compatible)</label>
+            <input class="field-input" id="provider-url" type="text" autocomplete="off" placeholder="https://openrouter.ai/api/v1">
+          </div>
+        </div>
+        <label class="risk-check">
+          <input type="checkbox" id="provider-risk-check">
+          <span>I understand Atoshi's Local SLM keeps everything private on-device, and I choose at my own risk to send my aggregated Twin summary &amp; chat prompts to this third-party AI provider.</span>
+        </label>
+      </div>
+
+      <div class="provider-actions">
+        <button type="button" class="btn-primary" id="provider-save">Save Engine</button>
+        <button type="button" class="btn-ghost" id="provider-test" style="display:none">Test Connection</button>
+        <button type="button" class="btn-danger" id="provider-clear" style="display:none">Remove Saved Key</button>
+        <span class="provider-feedback" id="provider-feedback"></span>
+      </div>
+    </div>
+
     <div class="panel settings-bar">
       <div>
         <strong id="settings-summary-title">Class Filter</strong>
-        <div class="sub" style="font-size:12px">Toggle off any class to stop recording new Episodes in it and hide it from your Twin, Exports, and SLM Chat.</div>
+        <div class="sub" style="font-size:12px">Toggle off any class to stop recording new Episodes in it and hide it from your Twin, Exports, and Ask Twin.</div>
       </div>
       <span class="spacer"></span>
       <div class="chips" style="margin:0" id="preset-buttons">
@@ -187,9 +328,6 @@ section { margin-top: 20px; }
         <button type="button" data-preset="privacy_strict">Privacy Strict</button>
       </div>
       <span class="badge" id="settings-status">Synced locally</span>
-    </div>
-    <div id="settings-offline-note" class="notice-banner" style="display:none">
-      Static snapshot mode: open <strong>◉ → Open Twin</strong> from the running Atoshi menu-bar app (or use <code>atoshi settings</code> in the terminal) to toggle classes live.
     </div>
     <div class="settings-grid">
       <div class="panel">
@@ -316,6 +454,8 @@ function bars(container, rows, unit) {
 }
 
 let current = { tab: "twin", view: "now", filter: "All" };
+let chatHistory = [];
+let selectedProviderId = null;
 
 function setTab(tab) {
   current.tab = tab;
@@ -332,6 +472,7 @@ for (const btn of document.querySelectorAll(".nav-tabs button")) {
   btn.addEventListener("click", () => setTab(btn.dataset.tab));
 }
 document.getElementById("jump-settings").addEventListener("click", () => setTab("settings"));
+document.getElementById("chat-switch-engine").addEventListener("click", () => setTab("settings"));
 
 function renderTree() {
   const { view, filter } = current;
@@ -435,7 +576,156 @@ function renderSettings() {
   buildGroup("settings-categories", "category", s.categories);
   buildGroup("settings-intents", "intent", s.intents);
   buildGroup("settings-activities", "activity", s.activities);
+  renderProviderSettings();
 }
+
+function renderProviderSettings() {
+  const p = data.provider;
+  if (!p) return;
+  const hasApi = Boolean(data.api?.url && data.api?.token);
+  if (!selectedProviderId) selectedProviderId = p.provider || "local";
+
+  const activeBadge = document.getElementById("provider-active-badge");
+  const chatBadge = document.getElementById("chat-engine-badge");
+  const label = p.is_cloud ? `${p.active_label} · At Your Own Risk` : (p.active_label || "Local SLM · 100% On-Device");
+  activeBadge.textContent = p.is_cloud ? `Active: ${p.display_name} (${p.effective_model})` : "Active: Local SLM (Private)";
+  activeBadge.className = `badge ${p.is_cloud ? "badge-cloud" : "badge-local"}`;
+  chatBadge.textContent = label;
+  chatBadge.className = `badge ${p.is_cloud ? "badge-cloud" : "badge-local"}`;
+
+  const pills = document.getElementById("provider-pills");
+  pills.textContent = "";
+  const catalog = p.catalog || [];
+  for (const item of catalog) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = item.name;
+    btn.classList.toggle("on", item.id === selectedProviderId);
+    btn.disabled = !hasApi;
+    btn.addEventListener("click", () => {
+      selectedProviderId = item.id;
+      document.getElementById("provider-feedback").textContent = "";
+      renderProviderSettings();
+    });
+    pills.appendChild(btn);
+  }
+
+  const chosen = catalog.find((c) => c.id === selectedProviderId) || catalog[0] || { id: "local", is_cloud: false };
+  const isCloud = Boolean(chosen.is_cloud);
+  const cloudBox = document.getElementById("provider-cloud-box");
+  cloudBox.style.display = isCloud ? "flex" : "none";
+
+  const keyInput = document.getElementById("provider-key");
+  const modelInput = document.getElementById("provider-model");
+  const urlInput = document.getElementById("provider-url");
+  const urlGroup = document.getElementById("provider-url-group");
+  const riskCheck = document.getElementById("provider-risk-check");
+  const keyHint = document.getElementById("provider-key-hint");
+  const modelDef = document.getElementById("provider-model-default");
+
+  keyInput.placeholder = chosen.key_placeholder || "Paste API key";
+  keyHint.textContent = p.has_key && p.provider === selectedProviderId ? `Saved: ${p.key_hint}` : (p.has_key ? `Current key: ${p.key_hint}` : "");
+  modelDef.textContent = chosen.default_model ? `default: ${chosen.default_model}` : "";
+  modelInput.placeholder = chosen.default_model || "";
+  if (document.activeElement !== modelInput) {
+    modelInput.value = p.provider === selectedProviderId ? (p.model || "") : "";
+  }
+  urlGroup.style.display = selectedProviderId === "custom" ? "flex" : "none";
+  urlInput.placeholder = chosen.default_base_url || "https://openrouter.ai/api/v1";
+  if (document.activeElement !== urlInput) {
+    urlInput.value = p.provider === selectedProviderId ? (p.base_url || "") : "";
+  }
+  if (!riskCheck.dataset.touched) {
+    riskCheck.checked = Boolean(p.risk_accepted);
+  }
+
+  document.getElementById("provider-save").disabled = !hasApi;
+  document.getElementById("provider-save").textContent = isCloud ? `Save & Use ${chosen.name}` : "Use Local SLM (Private)";
+  document.getElementById("provider-test").style.display = isCloud ? "" : "none";
+  document.getElementById("provider-test").disabled = !hasApi;
+  document.getElementById("provider-clear").style.display = p.has_key ? "" : "none";
+  document.getElementById("provider-clear").disabled = !hasApi;
+}
+
+document.getElementById("provider-risk-check").addEventListener("change", (e) => {
+  e.target.dataset.touched = "1";
+});
+
+async function saveProviderConfig() {
+  const fb = document.getElementById("provider-feedback");
+  fb.className = "provider-feedback";
+  fb.textContent = "Saving...";
+  const payload = {
+    provider: selectedProviderId || "local",
+    api_key: document.getElementById("provider-key").value.trim(),
+    model: document.getElementById("provider-model").value.trim(),
+    base_url: document.getElementById("provider-url").value.trim(),
+    risk_accepted: document.getElementById("provider-risk-check").checked,
+  };
+  try {
+    const fresh = await apiPost("/api/provider", payload);
+    data = fresh;
+    window.ATOSHI = fresh;
+    document.getElementById("provider-key").value = "";
+    selectedProviderId = fresh.provider?.provider || "local";
+    render(current.view);
+    fb.className = "provider-feedback ok";
+    fb.textContent = fresh.provider?.is_cloud
+      ? `Active: ${fresh.provider.display_name} (${fresh.provider.effective_model})`
+      : "Switched to Local SLM (100% private)";
+  } catch (err) {
+    fb.className = "provider-feedback err";
+    fb.textContent = err.message;
+  }
+}
+
+async function testProviderConnection() {
+  const fb = document.getElementById("provider-feedback");
+  const btn = document.getElementById("provider-test");
+  fb.className = "provider-feedback";
+  fb.textContent = "Testing connection...";
+  btn.disabled = true;
+  try {
+    const res = await apiPost("/api/provider/test", {
+      provider: selectedProviderId || "local",
+      api_key: document.getElementById("provider-key").value.trim(),
+      model: document.getElementById("provider-model").value.trim(),
+      base_url: document.getElementById("provider-url").value.trim(),
+    });
+    fb.className = "provider-feedback ok";
+    fb.textContent = res.message || "Connected!";
+  } catch (err) {
+    fb.className = "provider-feedback err";
+    fb.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function clearProviderKey() {
+  const fb = document.getElementById("provider-feedback");
+  fb.className = "provider-feedback";
+  fb.textContent = "Clearing key...";
+  try {
+    const fresh = await apiPost("/api/provider", { provider: "local", clear_key: true, risk_accepted: false });
+    data = fresh;
+    window.ATOSHI = fresh;
+    selectedProviderId = "local";
+    document.getElementById("provider-key").value = "";
+    document.getElementById("provider-risk-check").checked = false;
+    delete document.getElementById("provider-risk-check").dataset.touched;
+    render(current.view);
+    fb.className = "provider-feedback ok";
+    fb.textContent = "API key removed · Local SLM restored.";
+  } catch (err) {
+    fb.className = "provider-feedback err";
+    fb.textContent = err.message;
+  }
+}
+
+document.getElementById("provider-save").addEventListener("click", saveProviderConfig);
+document.getElementById("provider-test").addEventListener("click", testProviderConnection);
+document.getElementById("provider-clear").addEventListener("click", clearProviderKey);
 
 function renderLedger() {
   const ledger = document.getElementById("ledger");
@@ -523,6 +813,301 @@ for (const btn of document.querySelectorAll("#preset-buttons button")) {
   btn.addEventListener("click", () => updateSetting({ preset: btn.dataset.preset }));
 }
 
+function updateContextBadge() {
+  const badge = document.getElementById("chat-turns-badge");
+  const turns = Math.floor(chatHistory.length / 2);
+  badge.textContent = `Context · ${turns} ${turns === 1 ? "turn" : "turns"}`;
+  const input = document.getElementById("chat-input");
+  input.placeholder = turns > 0
+    ? "Ask a follow-up (keeps context) — e.g. 'how do I fix #1?' or 'why at night?'"
+    : "Ask your Twin — e.g. 'Where do I usually waste my time on?' or 'What type of person am I?'";
+}
+
+function animateCounter(node, target, suffix = "") {
+  const end = Number(target);
+  if (!Number.isFinite(end)) return;
+  const start = performance.now();
+  const duration = 520;
+  function step(now) {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - t, 3);
+    node.textContent = `${Math.round(end * eased)}${suffix}`;
+    if (t < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+function toneColor(tone) {
+  if (tone === "warm") return "var(--warm)";
+  if (tone === "cool") return "var(--cool)";
+  if (tone === "muted") return "var(--muted)";
+  return "var(--accent)";
+}
+
+function buildVisualElement(viz) {
+  if (!viz || !viz.type) return null;
+
+  if (viz.type === "kpi_strip" && viz.items?.length) {
+    const grid = document.createElement("div");
+    grid.className = "kpi-grid";
+    for (const item of viz.items) {
+      const tile = document.createElement("div");
+      tile.className = `kpi-tile tone-${item.tone || "accent"}`;
+      const lbl = document.createElement("div");
+      lbl.className = "kpi-label";
+      lbl.textContent = item.label || "";
+      const val = document.createElement("div");
+      val.className = "kpi-val";
+      val.textContent = item.value || "";
+      if (typeof item.raw_num === "number") {
+        val.textContent = `0${item.suffix || ""}`;
+        requestAnimationFrame(() => animateCounter(val, item.raw_num, item.suffix || ""));
+      }
+      const sub = document.createElement("div");
+      sub.className = "kpi-sub";
+      sub.textContent = item.sub || "";
+      tile.append(lbl, val, sub);
+      grid.appendChild(tile);
+    }
+    return { node: grid, fullWidth: true };
+  }
+
+  if (viz.type === "donut" && viz.segments?.length) {
+    const card = document.createElement("div");
+    card.className = "viz-card";
+    const title = document.createElement("div");
+    title.className = "viz-title";
+    title.textContent = viz.title || "Breakdown";
+    const wrap = document.createElement("div");
+    wrap.className = "donut-wrap";
+
+    const r = 42;
+    const circ = 2 * Math.PI * r;
+    const svg = el("svg", { viewBox: "0 0 112 112", class: "donut-svg" });
+    el("circle", { cx: 56, cy: 56, r, class: "donut-track" }, svg);
+
+    let offset = 0;
+    const animSegs = [];
+    for (const seg of viz.segments) {
+      const p = Math.max(0, Math.min(100, Number(seg.pct) || 0));
+      if (p <= 0) continue;
+      const len = (p / 100) * circ;
+      const c = el("circle", {
+        cx: 56, cy: 56, r,
+        class: "donut-seg",
+        stroke: toneColor(seg.tone),
+        "stroke-dasharray": `${len} ${circ}`,
+        "stroke-dashoffset": circ,
+        transform: `rotate(${(offset * 360) - 90} 56 56)`,
+      }, svg);
+      animSegs.push({ node: c, targetOffset: 0 });
+      offset += p / 100;
+    }
+
+    const centerVal = el("text", { x: 56, y: 52, class: "donut-center-val" }, svg);
+    centerVal.textContent = viz.center_value || "";
+    if (typeof viz.center_num === "number") {
+      centerVal.textContent = `0${viz.center_suffix || ""}`;
+      requestAnimationFrame(() => animateCounter(centerVal, viz.center_num, viz.center_suffix || ""));
+    }
+    const centerLbl = el("text", { x: 56, y: 69, class: "donut-center-lbl" }, svg);
+    centerLbl.textContent = viz.center_label || "";
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        animSegs.forEach((s, idx) => {
+          s.node.style.transitionDelay = `${idx * 90}ms`;
+          s.node.setAttribute("stroke-dashoffset", String(s.targetOffset));
+        });
+      });
+    });
+
+    const legend = document.createElement("div");
+    legend.className = "donut-legend";
+    for (const seg of viz.segments) {
+      const row = document.createElement("div");
+      row.className = "donut-leg-row";
+      const dot = document.createElement("span");
+      dot.className = "donut-dot";
+      dot.style.background = toneColor(seg.tone);
+      const lbl = document.createElement("span");
+      lbl.textContent = seg.label || "";
+      const val = document.createElement("span");
+      val.className = "donut-leg-val";
+      val.textContent = `${seg.pct ?? 0}% · ${seg.detail || ""}`;
+      row.append(dot, lbl, val);
+      legend.appendChild(row);
+    }
+    wrap.append(svg, legend);
+    card.append(title, wrap);
+    return { node: card, fullWidth: false };
+  }
+
+  if (viz.type === "bars" && viz.items?.length) {
+    const card = document.createElement("div");
+    card.className = "viz-card";
+    const title = document.createElement("div");
+    title.className = "viz-title";
+    title.textContent = viz.title || "Distribution";
+    const list = document.createElement("div");
+    list.className = "vbar-list";
+    const fills = [];
+    viz.items.forEach((item, idx) => {
+      const row = document.createElement("div");
+      row.className = "vbar-item";
+      const head = document.createElement("div");
+      head.className = "vbar-head";
+      const name = document.createElement("span");
+      name.className = "vbar-name";
+      name.textContent = item.label || "";
+      const val = document.createElement("span");
+      val.className = "vbar-val";
+      val.textContent = item.meta ? `${item.value_label} (${item.meta})` : (item.value_label || "");
+      head.append(name, val);
+      const track = document.createElement("div");
+      track.className = "vbar-track";
+      const fill = document.createElement("div");
+      fill.className = `vbar-fill tone-${item.tone || "accent"}`;
+      fill.style.transitionDelay = `${idx * 75}ms`;
+      track.appendChild(fill);
+      row.append(head, track);
+      list.appendChild(row);
+      fills.push({ node: fill, pct: Math.max(0, Math.min(100, Number(item.pct) || 0)) });
+    });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        for (const f of fills) f.node.style.width = `${f.pct}%`;
+      });
+    });
+    card.append(title, list);
+    return { node: card, fullWidth: false };
+  }
+
+  if (viz.type === "rhythm" && viz.windows?.length) {
+    const card = document.createElement("div");
+    card.className = "viz-card";
+    const title = document.createElement("div");
+    title.className = "viz-title";
+    title.textContent = viz.title || "Daily Rhythm";
+    const cols = document.createElement("div");
+    cols.className = "rhythm-cols";
+    const animBars = [];
+    viz.windows.forEach((w, idx) => {
+      const col = document.createElement("div");
+      col.className = "rhythm-col";
+      const box = document.createElement("div");
+      box.className = "rhythm-bar-box";
+      box.title = `${w.label} (${w.short}): ${w.total_label} · ${w.deep_pct}% deep, ${w.waste_pct}% drift`;
+      const hTotal = Math.max(0, Math.min(100, Number(w.height_pct) || 0));
+      const wasteH = Math.round((hTotal * (Number(w.waste_pct) || 0)) / 100);
+      const deepH = Math.max(0, hTotal - wasteH);
+      if (wasteH > 0) {
+        const segW = document.createElement("div");
+        segW.className = "rhythm-seg waste";
+        segW.style.transitionDelay = `${idx * 80}ms`;
+        box.appendChild(segW);
+        animBars.push({ node: segW, h: wasteH });
+      }
+      if (deepH > 0) {
+        const segD = document.createElement("div");
+        segD.className = "rhythm-seg deep";
+        segD.style.transitionDelay = `${idx * 80 + 40}ms`;
+        box.appendChild(segD);
+        animBars.push({ node: segD, h: deepH });
+      }
+      const lbl = document.createElement("div");
+      lbl.className = "rhythm-lbl";
+      lbl.textContent = w.label || "";
+      const sub = document.createElement("div");
+      sub.className = "rhythm-sub";
+      sub.textContent = w.total_label || "0s";
+      col.append(box, lbl, sub);
+      if (w.is_peak_focus || w.is_peak_waste) {
+        const tag = document.createElement("span");
+        tag.className = `rhythm-tag ${w.is_peak_focus ? "peak" : "leak"}`;
+        tag.textContent = w.is_peak_focus && w.is_peak_waste ? "Peak / Leak" : (w.is_peak_focus ? "Peak" : "Leak");
+        col.appendChild(tag);
+      }
+      cols.appendChild(col);
+    });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        for (const b of animBars) b.node.style.height = `${b.h}%`;
+      });
+    });
+    card.append(title, cols);
+    return { node: card, fullWidth: false };
+  }
+
+  if (viz.type === "gauge") {
+    const card = document.createElement("div");
+    card.className = "viz-card";
+    const title = document.createElement("div");
+    title.className = "viz-title";
+    title.textContent = viz.title || "Capacity Gauge";
+    const head = document.createElement("div");
+    head.className = "gauge-head";
+    const left = document.createElement("span");
+    const leftLbl = document.createElement("span");
+    leftLbl.className = "sub";
+    leftLbl.textContent = `${viz.left_label || ""}: `;
+    const leftVal = document.createElement("span");
+    leftVal.className = "gauge-big";
+    leftVal.textContent = viz.left_value || "";
+    left.append(leftLbl, leftVal);
+
+    const right = document.createElement("span");
+    const rightLbl = document.createElement("span");
+    rightLbl.className = "sub";
+    rightLbl.textContent = `${viz.right_label || ""}: `;
+    const rightVal = document.createElement("span");
+    rightVal.className = "gauge-big";
+    rightVal.textContent = viz.right_value || "";
+    right.append(rightLbl, rightVal);
+    head.append(left, right);
+    const track = document.createElement("div");
+    track.className = "gauge-track";
+    const fill = document.createElement("div");
+    fill.className = "gauge-fill";
+    track.appendChild(fill);
+    const note = document.createElement("div");
+    note.className = "gauge-note";
+    note.textContent = viz.note || "";
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        fill.style.width = `${Math.max(4, Math.min(100, Number(viz.fill_pct) || 0))}%`;
+      });
+    });
+    card.append(title, head, track, note);
+    return { node: card, fullWidth: true };
+  }
+
+  return null;
+}
+
+function renderVisuals(visuals) {
+  if (!visuals?.length) return null;
+  const stack = document.createElement("div");
+  stack.className = "viz-stack";
+  let row = null;
+  for (const v of visuals) {
+    const built = buildVisualElement(v);
+    if (!built) continue;
+    if (built.fullWidth) {
+      row = null;
+      stack.appendChild(built.node);
+    } else {
+      if (!row) {
+        row = document.createElement("div");
+        row.className = "viz-row";
+        stack.appendChild(row);
+      }
+      row.appendChild(built.node);
+    }
+  }
+  return stack.children.length ? stack : null;
+}
+
 function appendUserBubble(question) {
   document.getElementById("chat-welcome")?.remove();
   const log = document.getElementById("chat-log");
@@ -531,6 +1116,21 @@ function appendUserBubble(question) {
   msg.textContent = question;
   log.appendChild(msg);
   log.scrollTop = log.scrollHeight;
+}
+
+function appendThinkingBubble() {
+  const log = document.getElementById("chat-log");
+  const card = document.createElement("div");
+  card.className = "msg-bot";
+  const row = document.createElement("div");
+  row.className = "msg-thinking";
+  const engine = data.provider?.is_cloud ? data.provider.display_name : "Local SLM";
+  row.innerHTML = `<span class="thinking-dots"><span></span><span></span><span></span></span><span></span>`;
+  row.children[1].textContent = `Analyzing your tracked Twin via ${engine}...`;
+  card.appendChild(row);
+  log.appendChild(card);
+  log.scrollTop = log.scrollHeight;
+  return card;
 }
 
 function appendBotCard(reply) {
@@ -543,11 +1143,19 @@ function appendBotCard(reply) {
   const lensTag = document.createElement("span");
   lensTag.className = "msg-tag";
   lensTag.textContent = reply.lens || "Twin Analysis";
+  meta.appendChild(lensTag);
+
+  if (reply.is_cloud) {
+    const cloudTag = document.createElement("span");
+    cloudTag.className = "msg-tag msg-tag-cloud";
+    cloudTag.textContent = reply.backend || "Cloud LLM";
+    meta.appendChild(cloudTag);
+  }
   const diagSpan = document.createElement("span");
   diagSpan.textContent = reply.diagnosis || "";
   const statsSpan = document.createElement("span");
   statsSpan.textContent = `· ${reply.confidence_pct ?? 0}% conf · ${reply.latency_ms ?? 0} ms`;
-  meta.append(lensTag, diagSpan, statsSpan);
+  meta.append(diagSpan, statsSpan);
   card.appendChild(meta);
 
   const headline = document.createElement("div");
@@ -561,6 +1169,9 @@ function appendBotCard(reply) {
     note.textContent = reply.slm_note;
     card.appendChild(note);
   }
+
+  const vizEl = renderVisuals(reply.visuals);
+  if (vizEl) card.appendChild(vizEl);
 
   if (reply.evidence?.length) {
     const evTitle = document.createElement("div");
@@ -596,6 +1207,19 @@ function appendBotCard(reply) {
     card.append(actTitle, wrap);
   }
 
+  if (reply.follow_ups?.length) {
+    const fwrap = document.createElement("div");
+    fwrap.className = "followup-chips";
+    for (const q of reply.follow_ups) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = `↳ ${q}`;
+      btn.addEventListener("click", () => submitQuestion(q));
+      fwrap.appendChild(btn);
+    }
+    card.appendChild(fwrap);
+  }
+
   log.appendChild(card);
   log.scrollTop = log.scrollHeight;
 }
@@ -607,25 +1231,43 @@ async function submitQuestion(rawQuestion) {
   const sendBtn = document.getElementById("chat-send");
   input.value = "";
   appendUserBubble(question);
+  const thinking = appendThinkingBubble();
 
   sendBtn.disabled = true;
   sendBtn.textContent = "Analyzing...";
+  const historySnapshot = chatHistory.slice(-10);
   try {
-    const reply = await apiPost("/api/chat", { question, view: current.view });
+    const reply = await apiPost("/api/chat", {
+      question,
+      view: current.view,
+      history: historySnapshot,
+    });
+    thinking.remove();
     appendBotCard(reply);
+    const summaryText = [reply.headline, reply.slm_note, ...(reply.actions || []).slice(0, 2)]
+      .filter(Boolean)
+      .join(" | ")
+      .replaceAll("**", "");
+    chatHistory.push({ role: "user", content: question });
+    chatHistory.push({ role: "assistant", content: summaryText, lens: reply.lens || undefined });
+    if (chatHistory.length > 16) chatHistory = chatHistory.slice(-16);
+    updateContextBadge();
   } catch (err) {
+    thinking.remove();
     appendBotCard({
       lens: "Connection Notice",
-      diagnosis: "Daemon Offline",
+      diagnosis: "Request Failed",
       confidence_pct: 0,
       latency_ms: 0,
       headline: err.message,
-      evidence: ["Make sure Atoshi is running in the menu bar (`target/release/atoshi`) and open the dashboard via ◉ → Open Twin."],
+      evidence: [
+        "If using a Cloud API key, verify your key & model under Settings → AI Analyst Engine (Test Connection), or switch back to Local SLM.",
+      ],
       actions: [],
     });
   } finally {
     sendBtn.disabled = false;
-    sendBtn.textContent = "Ask SLM";
+    sendBtn.textContent = "Ask Twin";
     input.focus();
   }
 }
@@ -636,8 +1278,10 @@ document.getElementById("chat-form").addEventListener("submit", (e) => {
 });
 
 document.getElementById("chat-clear").addEventListener("click", () => {
+  chatHistory = [];
+  updateContextBadge();
   const log = document.getElementById("chat-log");
-  log.innerHTML = '<div class="chat-empty" id="chat-welcome"><strong>Conversation cleared.</strong> Pick a prompt above or ask another question about your tracked behaviour.</div>';
+  log.innerHTML = '<div class="chat-empty" id="chat-welcome"><strong>New conversation started.</strong> Pick a prompt above or ask anything about your tracked behaviour — follow-ups stay in context automatically.</div>';
 });
 
 for (const chip of document.querySelectorAll("#prompt-starters button")) {
@@ -645,6 +1289,7 @@ for (const chip of document.querySelectorAll("#prompt-starters button")) {
 }
 
 render("now");
+updateContextBadge();
 </script>
 </body>
 </html>

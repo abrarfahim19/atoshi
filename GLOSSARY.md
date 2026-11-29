@@ -14,6 +14,10 @@ _Avoid_: Desktop agent, Twin (as the app's name)
 An external AI tool (Claude, Gemini, Grok, Dot, …) that asks Atoshi for context about the user. Atoshi itself is never called an agent.
 _Avoid_: Bot, client, consumer
 
+**External Analyst**:
+An optional, opt-in third-party cloud LLM provider (Gemini, Claude, ChatGPT, or an OpenAI-compatible API) configured with the user's own API key (`chat_provider.json`) to analyse their aggregated Twin summary in Ask Twin at the user's own privacy risk.
+_Avoid_: Default backend, mandatory cloud
+
 ### Capture
 
 **Sensor**:

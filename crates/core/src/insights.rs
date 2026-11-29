@@ -128,6 +128,13 @@ pub struct TwinDigest {
 }
 
 #[derive(Debug, Clone)]
+pub struct ChatTurn {
+    pub role: String,
+    pub content: String,
+    pub lens: Option<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct AnalysisResponse {
     pub lens: QueryLens,
     pub diagnosis: String,
@@ -136,6 +143,8 @@ pub struct AnalysisResponse {
     pub slm_note: Option<String>,
     pub evidence: Vec<String>,
     pub actions: Vec<String>,
+    pub visuals: Vec<Value>,
+    pub follow_ups: Vec<String>,
 }
 
 impl AnalysisResponse {
@@ -148,6 +157,8 @@ impl AnalysisResponse {
             "slm_note": self.slm_note,
             "evidence": self.evidence,
             "actions": self.actions,
+            "visuals": self.visuals,
+            "follow_ups": self.follow_ups,
         })
     }
 }
@@ -537,14 +548,446 @@ impl TwinDigest {
             self.peak_waste_window.unwrap_or("none"),
         )
     }
+
+    /// Privacy-scrubbed, structured behavioural dossier passed to an optional user-configured
+    /// External Analyst (Gemini / Claude / ChatGPT). Excludes `Category::Private` and raw inputs.
+    pub fn llm_context_block(&self) -> String {
+        let mut out = String::with_capacity(1400);
+        let scope = match self.view {
+            View::Now => "Now (last 28 days)",
+            View::LongTerm => "Long-term (all history)",
+        };
+        out.push_str(&format!(
+            "WINDOW: {scope}\nTOTAL_ATTENDED: {} (today: {}, episodes: {}, active_days: {}, evidence_confidence: {:.0}%)\n",
+            fmt_dur(self.total_attended_secs),
+            fmt_dur(self.today_attended_secs),
+            self.live_episodes + self.backfill_episodes,
+            self.active_days.max(1),
+            self.confidence * 100.0
+        ));
+        out.push_str(&format!(
+            "ALLOCATION: deep_intentional={} ({}%), passive_drift={} ({}%)\n",
+            fmt_dur(self.deep_secs),
+            pct(self.deep_secs, self.total_attended_secs),
+            fmt_dur(self.waste_secs),
+            pct(self.waste_secs, self.total_attended_secs),
+        ));
+        out.push_str(&format!(
+            "FOCUS_STAMINA: median_run={}, longest_run={}, avg_episode={}, breaks={}, quick_under_30s_rechecks={}, typing_rate={:.0}_keys_per_min\n",
+            fmt_dur(self.focus_median_secs),
+            fmt_dur(self.focus_longest_secs),
+            fmt_dur(self.avg_live_episode_secs),
+            self.breaks_count,
+            self.checks_count,
+            self.keys_per_active_min
+        ));
+
+        let cats: Vec<String> = self
+            .categories
+            .iter()
+            .filter(|(c, _, _)| *c != Category::Private)
+            .take(6)
+            .map(|(c, s, sh)| format!("{} {} ({:.0}%)", c.name(), fmt_dur(*s), sh * 100.0))
+            .collect();
+        if !cats.is_empty() {
+            out.push_str(&format!("CATEGORIES: {}\n", cats.join(" | ")));
+        }
+
+        let ints: Vec<String> = self
+            .intents
+            .iter()
+            .take(6)
+            .map(|(i, s, sh)| format!("{} {} ({:.0}%)", i.name(), fmt_dur(*s), sh * 100.0))
+            .collect();
+        if !ints.is_empty() {
+            out.push_str(&format!("TASK_INTENTS: {}\n", ints.join(" | ")));
+        }
+
+        let anchors: Vec<String> = self
+            .top_deep_sources
+            .iter()
+            .take(5)
+            .map(|s| format!("{} {} ({:.0}%, {} eps)", s.name, fmt_dur(s.secs), s.share * 100.0, s.episodes))
+            .collect();
+        if !anchors.is_empty() {
+            out.push_str(&format!("TOP_DEEP_ANCHORS: {}\n", anchors.join(" | ")));
+        }
+
+        let sinks: Vec<String> = self
+            .top_waste_sources
+            .iter()
+            .take(5)
+            .map(|s| {
+                format!(
+                    "{} {} ({:.0}%, {} eps, {} checks)",
+                    s.name,
+                    fmt_dur(s.secs),
+                    s.share * 100.0,
+                    s.episodes,
+                    s.checks
+                )
+            })
+            .collect();
+        if !sinks.is_empty() {
+            out.push_str(&format!("TOP_TIME_SINKS: {}\n", sinks.join(" | ")));
+        }
+
+        if !self.top_checked_sites.is_empty() {
+            let chk: Vec<String> = self.top_checked_sites.iter().map(|(n, c)| format!("{n} ({c}x)")).collect();
+            out.push_str(&format!("TOP_RECHECKED_PLACES: {}\n", chk.join(", ")));
+        }
+
+        if !self.switch_triggers.is_empty() {
+            let sw: Vec<String> = self
+                .switch_triggers
+                .iter()
+                .map(|t| format!("{} -> {} ({}x)", t.from, t.to, t.count))
+                .collect();
+            out.push_str(&format!("FOCUS_BREAK_REFLEXES: {}\n", sw.join(" | ")));
+        }
+
+        let wins: Vec<String> = self
+            .windows
+            .iter()
+            .filter(|w| w.attended_secs >= 15.0)
+            .map(|w| {
+                format!(
+                    "{}: {} ({}% deep, {}% drift)",
+                    w.label,
+                    fmt_dur(w.attended_secs),
+                    pct(w.deep_secs, w.attended_secs),
+                    pct(w.waste_secs, w.attended_secs)
+                )
+            })
+            .collect();
+        if !wins.is_empty() {
+            out.push_str(&format!(
+                "DAILY_RHYTHM: {} (peak_focus={}, peak_leak={})\n",
+                wins.join(" | "),
+                self.peak_focus_window.unwrap_or("none"),
+                self.peak_waste_window.unwrap_or("none")
+            ));
+        }
+
+        if !self.topics.is_empty() {
+            let tops: Vec<String> = self
+                .topics
+                .iter()
+                .take(6)
+                .map(|(t, s, sh)| format!("{t} {} ({:.0}%)", fmt_dur(*s), sh * 100.0))
+                .collect();
+            out.push_str(&format!("TOP_TOPICS: {}\n", tops.join(" | ")));
+        }
+
+        if self.x_viewable_posts > 0 {
+            out.push_str(&format!(
+                "X_MIRROR: viewable_posts={}, skim_share={:.0}%, top_x_topics=[{}]\n",
+                self.x_viewable_posts,
+                self.x_skim_share * 100.0,
+                self.x_top_topics.join(", ")
+            ));
+        }
+        out
+    }
+
+    /// Deterministic inline visualization widgets tailored to `lens` and the user's real numbers.
+    pub fn build_visuals(&self, lens: QueryLens) -> Vec<Value> {
+        if self.total_attended_secs < 5.0 {
+            return Vec::new();
+        }
+        let deep_pct = pct(self.deep_secs, self.total_attended_secs);
+        let waste_pct = pct(self.waste_secs, self.total_attended_secs);
+        let neutral_pct = 100u64.saturating_sub(deep_pct.saturating_add(waste_pct));
+        let neutral_secs = (self.total_attended_secs - self.deep_secs - self.waste_secs).max(0.0);
+
+        let kpi_strip = json!({
+            "type": "kpi_strip",
+            "items": [
+                { "label": "Tracked", "value": fmt_dur(self.total_attended_secs), "sub": format!("{} episodes", self.live_episodes + self.backfill_episodes), "tone": "accent" },
+                { "label": "Deep Focus", "value": format!("{deep_pct}%"), "raw_num": deep_pct, "suffix": "%", "sub": fmt_dur(self.deep_secs), "tone": "cool" },
+                { "label": "Passive Drift", "value": format!("{waste_pct}%"), "raw_num": waste_pct, "suffix": "%", "sub": fmt_dur(self.waste_secs), "tone": if waste_pct >= 15 { "warm" } else { "muted" } },
+                { "label": "Peak Run", "value": fmt_dur(self.focus_longest_secs), "sub": format!("median {}", fmt_dur(self.focus_median_secs)), "tone": "accent" },
+            ]
+        });
+
+        let split_donut = json!({
+            "type": "donut",
+            "title": "Attention Split",
+            "center_value": format!("{deep_pct}%"),
+            "center_num": deep_pct,
+            "center_suffix": "%",
+            "center_label": "deep work",
+            "segments": [
+                { "label": "Deep / Intentional", "pct": deep_pct, "detail": fmt_dur(self.deep_secs), "tone": "accent" },
+                { "label": "Passive Drift", "pct": waste_pct, "detail": fmt_dur(self.waste_secs), "tone": "warm" },
+                { "label": "Neutral / Utility", "pct": neutral_pct, "detail": fmt_dur(neutral_secs), "tone": "cool" },
+            ]
+        });
+
+        let sinks_bars = if !self.top_waste_sources.is_empty() {
+            let max_s = self.top_waste_sources.iter().map(|s| s.secs).fold(1.0_f64, f64::max);
+            Some(json!({
+                "type": "bars",
+                "title": "Top Time Sinks",
+                "items": self.top_waste_sources.iter().take(4).map(|s| json!({
+                    "label": s.name,
+                    "pct": ((s.secs / max_s) * 100.0).round().clamp(6.0, 100.0) as u64,
+                    "value_label": fmt_dur(s.secs),
+                    "meta": format!("{}% total{}", pct(s.secs, self.total_attended_secs), if s.checks > 0 { format!(" · {} checks", s.checks) } else { String::new() }),
+                    "tone": "warm",
+                })).collect::<Vec<_>>()
+            }))
+        } else if !self.top_checked_sites.is_empty() {
+            let max_c = self.top_checked_sites.iter().map(|(_, c)| *c as f64).fold(1.0_f64, f64::max);
+            Some(json!({
+                "type": "bars",
+                "title": "Most Frequently Re-Checked (<30s)",
+                "items": self.top_checked_sites.iter().take(4).map(|(name, c)| json!({
+                    "label": name,
+                    "pct": ((*c as f64 / max_c) * 100.0).round().clamp(8.0, 100.0) as u64,
+                    "value_label": format!("{c}×"),
+                    "meta": "quick return",
+                    "tone": "cool",
+                })).collect::<Vec<_>>()
+            }))
+        } else {
+            None
+        };
+
+        let anchors_bars = if !self.top_deep_sources.is_empty() {
+            let max_s = self.top_deep_sources.iter().map(|s| s.secs).fold(1.0_f64, f64::max);
+            Some(json!({
+                "type": "bars",
+                "title": "Primary Craft Anchors",
+                "items": self.top_deep_sources.iter().take(4).map(|s| json!({
+                    "label": s.name,
+                    "pct": ((s.secs / max_s) * 100.0).round().clamp(6.0, 100.0) as u64,
+                    "value_label": fmt_dur(s.secs),
+                    "meta": format!("{}% · {} eps", pct(s.secs, self.total_attended_secs), s.episodes),
+                    "tone": "accent",
+                })).collect::<Vec<_>>()
+            }))
+        } else {
+            None
+        };
+
+        let cat_bars = {
+            let visible: Vec<_> = self
+                .categories
+                .iter()
+                .filter(|(c, _, _)| *c != Category::Private)
+                .take(5)
+                .collect();
+            if !visible.is_empty() {
+                let max_s = visible.iter().map(|(_, s, _)| *s).fold(1.0_f64, f64::max);
+                Some(json!({
+                    "type": "bars",
+                    "title": "Category Breakdown",
+                    "items": visible.iter().map(|(c, s, sh)| json!({
+                        "label": c.name(),
+                        "pct": ((*s / max_s) * 100.0).round().clamp(6.0, 100.0) as u64,
+                        "value_label": format!("{:.0}%", sh * 100.0),
+                        "meta": fmt_dur(*s),
+                        "tone": if matches!(c, Category::Social | Category::Entertainment | Category::Shopping) { "warm" } else { "accent" },
+                    })).collect::<Vec<_>>()
+                }))
+            } else {
+                None
+            }
+        };
+
+        let topic_bars = if !self.topics.is_empty() {
+            let max_s = self.topics.iter().map(|(_, s, _)| *s).fold(1.0_f64, f64::max);
+            Some(json!({
+                "type": "bars",
+                "title": "Topic Gravity",
+                "items": self.topics.iter().take(5).map(|(t, s, sh)| json!({
+                    "label": t,
+                    "pct": ((*s / max_s) * 100.0).round().clamp(8.0, 100.0) as u64,
+                    "value_label": fmt_dur(*s),
+                    "meta": format!("{:.0}%", sh * 100.0),
+                    "tone": "accent",
+                })).collect::<Vec<_>>()
+            }))
+        } else {
+            None
+        };
+
+        let rhythm_chart = {
+            let max_w = self.windows.iter().map(|w| w.attended_secs).fold(1.0_f64, f64::max);
+            let shorts = ["06–12", "12–18", "18–24", "00–06"];
+            let names = ["Morning", "Afternoon", "Evening", "Late Night"];
+            json!({
+                "type": "rhythm",
+                "title": "24h Focus vs. Drift Rhythm",
+                "windows": self.windows.iter().enumerate().map(|(idx, w)| {
+                    let total_h = if w.attended_secs > 0.0 {
+                        ((w.attended_secs / max_w) * 100.0).round().clamp(10.0, 100.0) as u64
+                    } else {
+                        0
+                    };
+                    let w_deep_share = pct(w.deep_secs, w.attended_secs);
+                    let w_waste_share = pct(w.waste_secs, w.attended_secs);
+                    json!({
+                        "label": names[idx],
+                        "short": shorts[idx],
+                        "height_pct": total_h,
+                        "deep_pct": w_deep_share,
+                        "waste_pct": w_waste_share,
+                        "total_label": fmt_dur(w.attended_secs),
+                        "is_peak_focus": self.peak_focus_window == Some(w.label),
+                        "is_peak_waste": self.peak_waste_window == Some(w.label),
+                    })
+                }).collect::<Vec<_>>()
+            })
+        };
+
+        let focus_gauge = {
+            let ratio = if self.focus_longest_secs > 0.0 {
+                ((self.focus_median_secs / self.focus_longest_secs) * 100.0).round().clamp(4.0, 100.0) as u64
+            } else {
+                0
+            };
+            json!({
+                "type": "gauge",
+                "title": "Focus Stamina · Median vs. Proven Peak",
+                "left_label": "Median Run",
+                "left_value": fmt_dur(self.focus_median_secs),
+                "right_label": "Best Run",
+                "right_value": fmt_dur(self.focus_longest_secs),
+                "fill_pct": ratio,
+                "note": format!("{} breaks · {} quick <30s checks · {:.0} keys/min", self.breaks_count, self.checks_count, self.keys_per_active_min),
+            })
+        };
+
+        let mut visuals = Vec::new();
+        match lens {
+            QueryLens::TimeWaste => {
+                visuals.push(kpi_strip);
+                visuals.push(split_donut);
+                if let Some(b) = sinks_bars {
+                    visuals.push(b);
+                }
+            }
+            QueryLens::Persona => {
+                visuals.push(split_donut);
+                if let Some(b) = anchors_bars {
+                    visuals.push(b);
+                } else if let Some(b) = cat_bars {
+                    visuals.push(b);
+                }
+                visuals.push(focus_gauge);
+            }
+            QueryLens::Optimization => {
+                visuals.push(focus_gauge);
+                visuals.push(rhythm_chart);
+                if let Some(b) = sinks_bars {
+                    visuals.push(b);
+                }
+            }
+            QueryLens::FocusRhythm => {
+                visuals.push(rhythm_chart);
+                visuals.push(focus_gauge);
+            }
+            QueryLens::TopicsAndTaste => {
+                if let Some(b) = topic_bars {
+                    visuals.push(b);
+                }
+                if let Some(b) = cat_bars {
+                    visuals.push(b);
+                }
+                if self.x_viewable_posts > 0 {
+                    let engaged_pct = ((1.0 - self.x_skim_share) * 100.0).round().clamp(0.0, 100.0) as u64;
+                    let skimmed_pct = 100u64.saturating_sub(engaged_pct);
+                    visuals.push(json!({
+                        "type": "donut",
+                        "title": "X Mirror Reading Depth",
+                        "center_value": format!("{engaged_pct}%"),
+                        "center_num": engaged_pct,
+                        "center_suffix": "%",
+                        "center_label": "held view",
+                        "segments": [
+                            { "label": "Held View", "pct": engaged_pct, "detail": format!("{} posts", self.x_viewable_posts), "tone": "accent" },
+                            { "label": "Skimmed (<1s)", "pct": skimmed_pct, "detail": format!("{skimmed_pct}%"), "tone": "warm" },
+                        ]
+                    }));
+                }
+            }
+            QueryLens::Overview => {
+                visuals.push(kpi_strip);
+                visuals.push(split_donut);
+                if let Some(b) = cat_bars {
+                    visuals.push(b);
+                }
+            }
+        }
+        visuals
+    }
+
+    /// Context-aware follow-up prompt suggestions grounded in the user's real entities.
+    pub fn suggest_follow_ups(&self, lens: QueryLens) -> Vec<String> {
+        if self.total_attended_secs < 5.0 {
+            return Vec::new();
+        }
+        let sink = self.top_waste_sources.first().map(|s| s.name.clone());
+        let anchor = self.top_deep_sources.first().map(|s| s.name.clone());
+        let mut out = Vec::new();
+        match lens {
+            QueryLens::TimeWaste => {
+                if let Some(s) = sink {
+                    out.push(format!("How do I cut down my `{s}` drift concretely?"));
+                } else {
+                    out.push("How can I reduce my rapid app-switching checks?".into());
+                }
+                out.push("Which hours of the day am I most focused vs distracted?".into());
+            }
+            QueryLens::Persona => {
+                out.push("What is my biggest blind spot and how do I fix it?".into());
+                if let Some(a) = anchor {
+                    out.push(format!("How does my time on `{a}` compare to everything else?"));
+                }
+            }
+            QueryLens::Optimization => {
+                out.push("Build me a daily focus block schedule from my peak hours".into());
+                out.push("Where exactly am I losing the most attention right now?".into());
+            }
+            QueryLens::FocusRhythm => {
+                out.push("How can I stretch my median focus run closer to my peak?".into());
+                out.push("What triggers my focus breaks?".into());
+            }
+            QueryLens::TopicsAndTaste => {
+                out.push("What type of person do these topics say I am?".into());
+                out.push("How much of my reading is deep vs passive skimming?".into());
+            }
+            QueryLens::Overview => {
+                out.push("Where do I usually waste my time on?".into());
+                out.push("What can I do to invest my time more efficiently?".into());
+            }
+        }
+        out.truncate(3);
+        out
+    }
 }
 
 /// Evaluates a user's question against `TwinDigest` using the calibrated `DecisionModel`
 /// for query routing and behavioural hypothesis scoring, returning a 100% deterministic,
 /// non-BS personalized answer.
 pub fn analyze_question(decider: &dyn DecisionModel, digest: &TwinDigest, question: &str) -> AnalysisResponse {
+    analyze_question_with_history(decider, digest, question, &[])
+}
+
+/// Multi-turn variant of `analyze_question` that preserves conversational context
+/// (resolving follow-ups like "how do I fix that?", "why at night?", "tell me more").
+pub fn analyze_question_with_history(
+    decider: &dyn DecisionModel,
+    digest: &TwinDigest,
+    question: &str,
+    history: &[ChatTurn],
+) -> AnalysisResponse {
     let q_trimmed = question.trim();
-    let lens = route_question(decider, q_trimmed);
+    let prev_lens = last_lens_from_history(history);
+    let follow_up_context = build_follow_up_context(history, q_trimmed);
+    let lens = route_question_with_history(decider, q_trimmed, prev_lens);
 
     if digest.total_attended_secs < 5.0 {
         return AnalysisResponse {
@@ -562,10 +1005,18 @@ pub fn analyze_question(decider: &dyn DecisionModel, digest: &TwinDigest, questi
             actions: vec![
                 "Keep Atoshi unpaused while you work normally for 15–30 minutes so focus runs, Task Intents, and check loops materialize.".into(),
             ],
+            visuals: Vec::new(),
+            follow_ups: Vec::new(),
         };
     }
 
-    let mut spotlight = find_entity_spotlight(digest, q_trimmed);
+    let combined_for_spotlight = if let Some(ctx) = &follow_up_context {
+        format!("{q_trimmed} {ctx}")
+    } else {
+        q_trimmed.to_string()
+    };
+    let mut spotlight = find_entity_spotlight(digest, q_trimmed)
+        .or_else(|| find_entity_spotlight(digest, &combined_for_spotlight));
     let mut response = match lens {
         QueryLens::TimeWaste => build_waste_response(decider, digest),
         QueryLens::Persona => build_persona_response(decider, digest),
@@ -574,10 +1025,25 @@ pub fn analyze_question(decider: &dyn DecisionModel, digest: &TwinDigest, questi
         QueryLens::TopicsAndTaste => build_taste_response(decider, digest),
         QueryLens::Overview => build_overview_response(decider, digest),
     };
-    response.slm_note = select_slm_takeaway(decider, digest, lens, q_trimmed);
+    let slm_q = if let Some(ctx) = &follow_up_context {
+        format!("{q_trimmed} [prior context: {ctx}]")
+    } else {
+        q_trimmed.to_string()
+    };
+    response.slm_note = select_slm_takeaway(decider, digest, lens, &slm_q);
+    response.visuals = digest.build_visuals(lens);
+    response.follow_ups = digest.suggest_follow_ups(lens);
 
     if let Some(spot) = spotlight.take() {
         response.evidence.insert(0, spot);
+    }
+    if let Some(prev) = prev_lens
+        && is_follow_up_phrase(q_trimmed)
+    {
+        response.evidence.insert(
+            0,
+            format!("Continuing from your previous {} turn.", prev.title()),
+        );
     }
     if digest.confidence < 0.45 {
         response.evidence.push(format!(
@@ -588,6 +1054,120 @@ pub fn analyze_question(decider: &dyn DecisionModel, digest: &TwinDigest, questi
         ));
     }
     response
+}
+
+fn last_lens_from_history(history: &[ChatTurn]) -> Option<QueryLens> {
+    history.iter().rev().find_map(|turn| {
+        let label = turn.lens.as_deref()?;
+        QueryLens::ALL.iter().copied().find(|l| l.title().eq_ignore_ascii_case(label))
+    })
+}
+
+fn is_follow_up_phrase(question: &str) -> bool {
+    let q = question.to_ascii_lowercase();
+    contains_any(
+        &q,
+        &[
+            "that",
+            "those",
+            "them",
+            "more about",
+            "tell me more",
+            "dig deeper",
+            "explain",
+            "why does",
+            "why is",
+            "how do i fix",
+            "fix it",
+            "first one",
+            "second one",
+            "compare",
+            "schedule",
+            "elaborate",
+        ],
+    )
+}
+
+fn build_follow_up_context(history: &[ChatTurn], question: &str) -> Option<String> {
+    if history.is_empty() {
+        return None;
+    }
+    let last_user = history.iter().rev().find(|t| t.role == "user").map(|t| t.content.as_str());
+    let last_asst = history.iter().rev().find(|t| t.role == "assistant").map(|t| t.content.as_str());
+    if !is_follow_up_phrase(question) && question.split_whitespace().count() > 5 {
+        return None;
+    }
+    let mut parts = Vec::new();
+    if let Some(u) = last_user {
+        parts.push(u.chars().take(100).collect::<String>());
+    }
+    if let Some(a) = last_asst {
+        parts.push(a.chars().take(160).collect::<String>());
+    }
+    if parts.is_empty() { None } else { Some(parts.join(" -> ")) }
+}
+
+fn route_question_with_history(
+    decider: &dyn DecisionModel,
+    question: &str,
+    prev_lens: Option<QueryLens>,
+) -> QueryLens {
+    let q = question.to_ascii_lowercase();
+    // Explicit pivot cues always win first (e.g. "how do I fix that?" after TimeWaste -> Optimization).
+    if contains_any(
+        &q,
+        &[
+            "waste", "wasting", "distract", "doomscroll", "procrastinat", "time sink",
+            "lose time", "losing time", "leak", "bad habit", "scrolling", "cut down",
+        ],
+    ) {
+        return QueryLens::TimeWaste;
+    }
+    if contains_any(
+        &q,
+        &[
+            "invest", "efficient", "improve", "optimize", "better use", "more productive",
+            "what can i do", "what should i do", "advice", "fix my", "fix it", "fix that",
+            "reclaim", "save time", "schedule", "blind spot", "how do i",
+        ],
+    ) {
+        return QueryLens::Optimization;
+    }
+    if contains_any(
+        &q,
+        &[
+            "focus", "attention", "stamina", "when am i", "best hour", "peak hour",
+            "time of day", "rhythm", "break", "context switch", "at night", "morning",
+            "afternoon", "evening", "trigger",
+        ],
+    ) {
+        return QueryLens::FocusRhythm;
+    }
+    if contains_any(
+        &q,
+        &[
+            "type of person", "type of a person", "kind of person", "who am i", "what am i",
+            "describe me", "personality", "archetype", "my profile", "about me",
+        ],
+    ) {
+        return QueryLens::Persona;
+    }
+    if contains_any(
+        &q,
+        &[
+            "topic", "taste", "interest", "curious", "subject", "study",
+            "reading about", "x mirror", "twitter", "on x",
+        ],
+    ) {
+        return QueryLens::TopicsAndTaste;
+    }
+    // If the user says "tell me more", "why?", "explain that" after an earlier turn, stay in that lens!
+    if let Some(prev) = prev_lens
+        && is_follow_up_phrase(question)
+    {
+        return prev;
+    }
+    route_question(decider, question)
 }
 
 /// Routes a natural-language question to the right `QueryLens`: deterministic high-precision
@@ -950,6 +1530,8 @@ fn build_waste_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysis
         slm_note: None,
         evidence,
         actions,
+        visuals: Vec::new(),
+        follow_ups: Vec::new(),
     }
 }
 
@@ -1082,6 +1664,8 @@ fn build_persona_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analys
         slm_note: None,
         evidence,
         actions: vec![blind_spot],
+        visuals: Vec::new(),
+        follow_ups: Vec::new(),
     }
 }
 
@@ -1210,6 +1794,8 @@ fn build_optimization_response(decider: &dyn DecisionModel, d: &TwinDigest) -> A
         slm_note: None,
         evidence,
         actions,
+        visuals: Vec::new(),
+        follow_ups: Vec::new(),
     }
 }
 
@@ -1288,6 +1874,8 @@ fn build_rhythm_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysi
         slm_note: None,
         evidence,
         actions: vec![action],
+        visuals: Vec::new(),
+        follow_ups: Vec::new(),
     }
 }
 
@@ -1367,6 +1955,8 @@ fn build_taste_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysis
         slm_note: None,
         evidence,
         actions: Vec::new(),
+        visuals: Vec::new(),
+        follow_ups: Vec::new(),
     }
 }
 
@@ -1404,6 +1994,8 @@ fn build_overview_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analy
         slm_note: None,
         evidence,
         actions: persona.actions,
+        visuals: Vec::new(),
+        follow_ups: Vec::new(),
     }
 }
 
@@ -1599,5 +2191,31 @@ mod tests {
         assert_eq!(digest.waste_secs as u64, 240);
         assert_eq!(digest.top_waste_sources.len(), 1);
         assert_eq!(digest.top_waste_sources[0].name, "x.com");
+    }
+
+    #[test]
+    fn visuals_follow_ups_and_privacy_scrubbed_dossier_work_across_turns() {
+        let now_s = 1_800_060_000;
+        let records = vec![
+            make_rec(now_s - 3000, 1500, "Cursor", None, Category::Work, ContentType::Code, Intent::Writing, 300),
+            make_rec(now_s - 1400, 420, "Brave", Some("https://x.com/home"), Category::Social, ContentType::Feed, Intent::FeedSkimming, 0),
+            make_rec(now_s - 900, 180, "Brave", Some("https://secret-health.example/private"), Category::Private, ContentType::Article, Intent::DeepReading, 0),
+        ];
+        let digest = TwinDigest::build(&records, &[], UNIX_EPOCH + Duration::from_secs(now_s), View::Now, &|_| 14);
+        let dossier = digest.llm_context_block();
+        assert!(dossier.contains("Cursor") && dossier.contains("x.com"));
+        assert!(!dossier.contains("secret-health") && !dossier.contains("Private"));
+
+        let first = analyze_question(&StubDecider, &digest, "where do I waste time?");
+        assert!(!first.visuals.is_empty());
+        assert!(!first.follow_ups.is_empty());
+
+        let history = vec![
+            ChatTurn { role: "user".into(), content: "where do I waste time?".into(), lens: None },
+            ChatTurn { role: "assistant".into(), content: first.headline.clone(), lens: Some(first.lens.title().into()) },
+        ];
+        let followup = analyze_question_with_history(&StubDecider, &digest, "tell me more about that", &history);
+        assert_eq!(followup.lens, QueryLens::TimeWaste);
+        assert!(followup.evidence.iter().any(|e| e.contains("Time-Leak Audit")));
     }
 }
