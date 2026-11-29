@@ -1215,10 +1215,85 @@ fn is_constraint_pivot_query(norm: &str) -> bool {
     )
 }
 
-fn is_targeted_followup_query(norm: &str, history: &[ChatTurn]) -> bool {
+fn is_resolution_request(norm: &str) -> bool {
+    contains_any(
+        norm,
+        &[
+            "resolve", "solve", "fix", "how to", "how do i", "how can i",
+            "deal with", "handle", "tackle", "address", "reduce", "prevent",
+            "stop", "avoid", "overcome", "cut down", "eliminate", "minimize",
+            "what should i do", "steps to", "plan for",
+        ],
+    )
+}
+
+/// Finds the closest matching bullet/action from the previous assistant reply when
+/// the user pastes, quotes, or paraphrases a specific part of what the Twin just said.
+fn match_prior_snippet(question: &str, last_asst: &ChatTurn) -> Option<String> {
+    let q_norm = normalize_utterance(question);
+    let q_words: BTreeSet<&str> = q_norm
+        .split_whitespace()
+        .filter(|w| w.len() >= 4 && !is_stop_word(w))
+        .collect();
+    if q_words.is_empty() {
+        return None;
+    }
+
+    let mut best: Option<(usize, String)> = None;
+    for candidate in last_asst.evidence.iter().chain(last_asst.actions.iter()) {
+        let c_norm = normalize_utterance(candidate);
+        // Direct substring match (e.g. user copied a bullet or clause verbatim)
+        if c_norm.len() >= 14 && q_norm.contains(&c_norm) {
+            return Some(candidate.clone());
+        }
+        let c_words: BTreeSet<&str> = c_norm
+            .split_whitespace()
+            .filter(|w| w.len() >= 4 && !is_stop_word(w))
+            .collect();
+        if c_words.is_empty() {
+            continue;
+        }
+        let overlap = q_words.intersection(&c_words).count();
+        let min_needed = if c_words.len() <= 4 { 2 } else { 3 };
+        if overlap >= min_needed && best.as_ref().is_none_or(|(b, _)| overlap > *b) {
+            best = Some((overlap, candidate.clone()));
+        }
+    }
+    best.map(|(_, s)| s)
+}
+
+fn is_stop_word(w: &str) -> bool {
+    matches!(
+        w,
+        "this" | "that" | "with" | "from" | "your" | "about" | "have" | "what"
+            | "when" | "where" | "which" | "issue" | "problem" | "help" | "resolve"
+            | "solve" | "explain" | "tell" | "more" | "into" | "during" | "your's"
+            | "there" | "their" | "they" | "them" | "would" | "could" | "should"
+            | "really" | "does" | "doing" | "make" | "some" | "just"
+    )
+}
+
+fn truncate_words(s: &str, max_chars: usize) -> String {
+    let trimmed = s.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    let prefix: String = trimmed.chars().take(max_chars).collect();
+    let clean = match prefix.rfind(' ') {
+        Some(pos) if pos >= max_chars / 2 => prefix[..pos].trim_end_matches(|c: char| !c.is_alphanumeric()),
+        _ => prefix.trim_end(),
+    };
+    format!("{clean}…")
+}
+
+fn is_targeted_followup_query(norm: &str, question: &str, history: &[ChatTurn]) -> bool {
     let Some(last_asst) = history.iter().rev().find(|t| t.role == "assistant") else {
         return false;
     };
+    // 0. User pasted, quoted, or closely referenced a specific bullet/action from the last reply!
+    if match_prior_snippet(question, last_asst).is_some() {
+        return true;
+    }
     // 1. Explicit ordinal reference to a specific part of the previous reply ("#1", "second one", "step 2", "point 1")
     if parse_ordinal(norm).is_some()
         && contains_any(
@@ -1227,12 +1302,13 @@ fn is_targeted_followup_query(norm: &str, history: &[ChatTurn]) -> bool {
                 "#1", "#2", "#3", "#4", "first one", "second one", "third one",
                 "point", "move", "step", "action", "recommendation", "suggestion",
                 "tip", "bullet", "item", "part", "one", "that", "explain", "how",
+                "resolve", "fix",
             ],
         )
     {
         return true;
     }
-    // 2. Direct conceptual question about something the assistant just said ("what do you mean by...", "why did you say...")
+    // 2. Direct conceptual or resolution question pointing at something the assistant just said
     if contains_any(
         norm,
         &[
@@ -1242,6 +1318,8 @@ fn is_targeted_followup_query(norm: &str, history: &[ChatTurn]) -> bool {
             "explain the", "explain my", "tell me more about the", "tell me more about my",
             "walk me through", "how do i start", "where do i start", "how do i do that",
             "how would i do that", "expand on that", "elaborate on",
+            "resolve this", "fix this", "solve this", "handle this", "deal with this",
+            "this issue", "this problem", "this vulnerability", "this reflex",
         ],
     ) {
         return true;
@@ -1253,12 +1331,16 @@ fn is_targeted_followup_query(norm: &str, history: &[ChatTurn]) -> bool {
         last_asst.evidence.join(" ").to_ascii_lowercase(),
         last_asst.actions.join(" ").to_ascii_lowercase()
     );
-    let follow_markers = ["why", "what about", "explain", "more on", "more about", "how about", "focus on"];
+    let follow_markers = [
+        "why", "what about", "explain", "more on", "more about", "how about", "focus on",
+        "how to", "how do i", "resolve", "solve", "fix", "reduce", "prevent", "stop", "deal with",
+    ];
     if contains_any(norm, &follow_markers) {
         for anchor in [
             "check", "re-check", "recheck", "median", "longest", "peak", "late night",
-            "morning", "afternoon", "evening", "reflex", "switch", "feedskimming",
-            "feed skimming", "writing", "debugging", "research", "x mirror", "skimmed",
+            "morning", "afternoon", "evening", "reflex", "switch", "interrupt",
+            "vulnerability", "feedskimming", "feed skimming", "writing", "debugging",
+            "research", "x mirror", "skimmed", "on x",
         ] {
             if norm.contains(anchor) && last_blob.contains(anchor) {
                 return true;
@@ -1329,8 +1411,8 @@ fn classify_dialogue_act(
         return DialogueAct::ConstraintPivot;
     }
 
-    // 7. Targeted follow-up on a specific part/item/metric of the previous reply ("explain #2", "how do I do the first one?")
-    if !history.is_empty() && is_targeted_followup_query(&norm, history) {
+    // 7. Targeted follow-up on a specific part/item/metric of the previous reply ("explain #2", "how to resolve: Late Night...")
+    if !history.is_empty() && is_targeted_followup_query(&norm, question, history) {
         return DialogueAct::TargetedFollowUp;
     }
 
@@ -1581,7 +1663,7 @@ fn build_memory_recall_response(
         } else if let Some(u) = user_turns.get(idx) {
             let reply_note = asst_turns.get(idx).map(|a| {
                 let diag = a.diagnosis.as_deref().or(a.lens.as_deref()).unwrap_or("Twin analysis");
-                format!("I answered under {diag}: {}", a.content.chars().take(180).collect::<String>())
+                format!("I answered under {diag}: {}", truncate_words(&a.content, 180))
             });
             let mut evidence = Vec::new();
             if user_turns.len() > 1 {
@@ -1591,7 +1673,7 @@ fn build_memory_recall_response(
                     user_turns
                         .iter()
                         .enumerate()
-                        .map(|(i, t)| format!("#{} “{}”", i + 1, t.content.chars().take(48).collect::<String>()))
+                        .map(|(i, t)| format!("#{} “{}”", i + 1, truncate_words(&t.content, 56)))
                         .collect::<Vec<_>>()
                         .join(" · ")
                 ));
@@ -1836,8 +1918,217 @@ fn build_targeted_followup_response(
     let norm = normalize_utterance(question);
     let conf_pct = (d.confidence * 100.0).round() as u8;
     let lens = prev_lens.unwrap_or(QueryLens::Overview);
+    let wants_resolution = is_resolution_request(&norm);
+    let matched_snippet = match_prior_snippet(question, last_asst);
 
-    // 1. User pointed at a numbered action or evidence item ("how do I do #1?", "explain the second one", "walk me through step 2")
+    // 1. Specific time-of-day window or vulnerability ("how to resolve: Time-of-day vulnerability: Late Night (00–06)")
+    let explicit_window = [(0usize, "morning"), (1, "afternoon"), (2, "evening"), (3, "late night")]
+        .into_iter()
+        .find(|(idx, key)| norm.contains(key) || (*idx == 3 && norm.contains("night")))
+        .map(|(idx, _)| idx)
+        .or_else(|| {
+            if contains_any(&norm, &["time of day", "vulnerability", "distraction share"]) {
+                d.peak_waste_window.and_then(|lbl| d.windows.iter().position(|w| w.label == lbl))
+            } else {
+                None
+            }
+        });
+
+    if let Some(w_idx) = explicit_window {
+        let w = &d.windows[w_idx];
+        let sink = d.top_waste_sources.first().map(|s| s.name.as_str()).unwrap_or("social feeds");
+        let anchor = d.top_deep_sources.first().map(|s| s.name.as_str()).unwrap_or("your main work app");
+        let other_windows: Vec<String> = d
+            .windows
+            .iter()
+            .enumerate()
+            .filter(|(i, win)| *i != w_idx && win.attended_secs >= 15.0)
+            .map(|(_, win)| {
+                format!(
+                    "{}: {} ({}% deep · {}% drift)",
+                    win.label,
+                    fmt_dur(win.attended_secs),
+                    pct(win.deep_secs, win.attended_secs),
+                    pct(win.waste_secs, win.attended_secs)
+                )
+            })
+            .collect();
+
+        let mut evidence = vec![format!(
+            "{}: {} attended — {}% deep intentional work ({}) vs. {}% passive drift ({}).",
+            w.label,
+            fmt_dur(w.attended_secs),
+            pct(w.deep_secs, w.attended_secs),
+            fmt_dur(w.deep_secs),
+            pct(w.waste_secs, w.attended_secs),
+            fmt_dur(w.waste_secs)
+        )];
+        if !other_windows.is_empty() {
+            evidence.push(format!("Compared to your other active windows: {}.", other_windows.join(" · ")));
+        }
+        if let Some(sw) = d.switch_triggers.first() {
+            evidence.push(format!(
+                "Observed leak reflex: {} → {} within 60s ({}×).",
+                sw.from, sw.to, sw.count
+            ));
+        }
+
+        let (diagnosis, headline, actions) = if wants_resolution {
+            let late_tip = if w_idx == 3 {
+                format!(
+                    "Set a hard browser boundary after 00:00: keep `{sink}` signed out or in a separate Brave profile so tired late-night clicks can't auto-open feeds."
+                )
+            } else {
+                format!(
+                    "Keep `{sink}` closed during {} and move any feed browsing to a separate browser profile or deliberate break window.",
+                    w.label
+                )
+            };
+            let fatigue_tip = if w_idx == 3 {
+                format!(
+                    "Use a fatigue cutoff during {}: when you catch two `<30s` re-checks in a row (you have {} total), stop and take a real 3-minute eyes-off-screen Break or wrap up instead of drifting.",
+                    w.label, d.checks_count
+                )
+            } else {
+                format!(
+                    "Run a single 15-minute focus sprint in `{anchor}` at the start of {} before touching any browser feed tab.",
+                    w.label
+                )
+            };
+            let switch_tip = if let Some(sw) = d.switch_triggers.first() {
+                format!(
+                    "Break the `{}` → `{}` reflex ({}×) by parking `{}` in a separate macOS Space during {}.",
+                    sw.from, sw.to, sw.count, sw.to, w.label
+                )
+            } else {
+                format!(
+                    "If you deliberately unwind with `{sink}` during {}, set a visible 5-minute timer so an unwind doesn't bleed back into work.",
+                    w.label
+                )
+            };
+            (
+                format!("Resolving · {} Drift", w.label),
+                format!(
+                    "To resolve your **{}** distraction vulnerability: during that window you logged **{}** (**{}%** deep vs. **{}%** drift, led by **{}**) — the leak isn't huge raw time, it's fatigue turning brief pauses into quick feed flips.",
+                    w.label,
+                    fmt_dur(w.attended_secs),
+                    pct(w.deep_secs, w.attended_secs),
+                    pct(w.waste_secs, w.attended_secs),
+                    sink
+                ),
+                vec![late_tip, fatigue_tip, switch_tip],
+            )
+        } else {
+            (
+                format!("Zooming In · {}", w.label),
+                if w.attended_secs >= 15.0 {
+                    format!(
+                        "During **{}**, you logged **{}** of attended time: **{}%** deep intentional work ({}) vs. **{}%** passive drift ({}).",
+                        w.label,
+                        fmt_dur(w.attended_secs),
+                        pct(w.deep_secs, w.attended_secs),
+                        fmt_dur(w.deep_secs),
+                        pct(w.waste_secs, w.attended_secs),
+                        fmt_dur(w.waste_secs)
+                    )
+                } else {
+                    format!("You have almost no tracked activity in **{}** ({}) in this window.", w.label, fmt_dur(w.attended_secs))
+                },
+                Vec::new(),
+            )
+        };
+
+        return Some(AnalysisResponse {
+            lens: QueryLens::FocusRhythm,
+            style: if actions.is_empty() { "chat" } else { "report" },
+            diagnosis,
+            confidence_pct: conf_pct,
+            headline,
+            slm_note: None,
+            evidence,
+            actions,
+            visuals: d.build_visuals(QueryLens::FocusRhythm).into_iter().take(1).collect(),
+            follow_ups: vec![
+                "That's too strict — give me a lighter option".into(),
+                "Walk me through #1".into(),
+            ],
+        });
+    }
+
+    // 2. Focus interrupt / switch reflex ("how to resolve: jumping straight from Terminal -> x.com")
+    if contains_any(&norm, &["interrupt", "reflex", "jumping straight", "switch trigger"])
+        && let Some(sw) = d.switch_triggers.first()
+    {
+        return Some(AnalysisResponse {
+            lens: QueryLens::TimeWaste,
+            style: "chat",
+            diagnosis: format!("Resolving · {} → {} Reflex", sw.from, sw.to),
+            confidence_pct: conf_pct,
+            headline: format!(
+                "You jumped directly from **{}** straight to **{}** within 60 seconds **{} time{}** — that usually happens right when a build, command, or hard bug creates a 5-second waiting gap.",
+                sw.from,
+                sw.to,
+                sw.count,
+                if sw.count == 1 { "" } else { "s" }
+            ),
+            slm_note: Some(format!("Replacing the waiting-gap reflex matters more than willpower once `{}` is already open.", sw.to)),
+            evidence: vec![
+                format!("Observed direct deep-to-drift jump: {} → {} ({}× within 60s).", sw.from, sw.to, sw.count),
+                format!("Total passive drift on {}: {}.", sw.to, fmt_dur(d.top_waste_sources.iter().find(|s| s.name == sw.to).map(|s| s.secs).unwrap_or(d.waste_secs))),
+            ],
+            actions: vec![
+                format!("Keep `{}` closed in your active coding browser window so Cmd+Tabbing out of `{}` doesn't land straight on a feed.", sw.to, sw.from),
+                format!("When waiting on `{}` (builds/tests), switch to your notes or take a 15-second physical stretch instead of opening `{}`.", sw.from, sw.to),
+            ],
+            visuals: Vec::new(),
+            follow_ups: vec![
+                "Summarize that in one sentence".into(),
+                "What about my quick re-checks?".into(),
+            ],
+        });
+    }
+
+    // 3. X Mirror / On X bullet ("how to resolve: On X: 29 posts held your view, 6% skimmed")
+    if contains_any(&norm, &["on x", "x mirror", "skimmed past", "posts held"]) && d.x_viewable_posts > 0 {
+        let engaged = ((1.0 - d.x_skim_share) * 100.0).round().clamp(0.0, 100.0) as u64;
+        return Some(AnalysisResponse {
+            lens: QueryLens::TopicsAndTaste,
+            style: "chat",
+            diagnosis: "Zooming In · X Mirror".into(),
+            confidence_pct: conf_pct,
+            headline: format!(
+                "On X, **{} posts** actually held your view (**{}%** engaged) while **{:.0}%** were skimmed past in `<1s` — so most of your X time is deliberate reading rather than mindless scrolling.",
+                d.x_viewable_posts,
+                engaged,
+                d.x_skim_share * 100.0
+            ),
+            slm_note: if d.x_top_topics.is_empty() {
+                None
+            } else {
+                Some(format!("Top X topics pulling your attention: {}.", d.x_top_topics.join(", ")))
+            },
+            evidence: Vec::new(),
+            actions: if wants_resolution {
+                vec![
+                    "Use a curated X List (or direct bookmarks) instead of the algorithmic For You timeline so you keep the high-signal reading without the reflex checks.".into(),
+                    "Batch X into two 5–10m windows outside deep work rather than opening it between tasks.".into(),
+                ]
+            } else {
+                Vec::new()
+            },
+            visuals: d
+                .build_visuals(QueryLens::TopicsAndTaste)
+                .into_iter()
+                .filter(|v| v.get("type").and_then(Value::as_str) == Some("donut"))
+                .collect(),
+            follow_ups: vec![
+                "What topics hold my attention most?".into(),
+                "How do I cut down my x.com drift concretely?".into(),
+            ],
+        });
+    }
+
+    // 4. User pointed at a numbered action or evidence item ("how do I do #1?", "explain the second one", "walk me through step 2")
     if let Some(idx) = parse_ordinal(&norm) {
         let wants_evidence = contains_any(&norm, &["bullet", "evidence", "fact", "stat"]);
         let picked = if wants_evidence {
@@ -1916,13 +2207,28 @@ fn build_targeted_followup_response(
         }
     }
 
-    // 2. User zoomed into a specific metric/concept from the previous answer
+    // 5. User zoomed into quick re-checks ("what do you mean by quick checks?" / "how to resolve compulsive <30s re-checks")
     if contains_any(&norm, &["check", "recheck", "re check", "quick check"]) {
         let top_chk: Vec<String> = d.top_checked_sites.iter().map(|(s, c)| format!("{s} ({c}×)")).collect();
+        let actions = if wants_resolution {
+            vec![
+                format!(
+                    "Keep `{}` full-screen or side-by-side in Split View with your secondary tool so you don't Cmd+Tab back and forth every 20 seconds.",
+                    d.top_checked_sites.first().map(|(s, _)| s.as_str()).unwrap_or("your main app")
+                ),
+                "Batch quick lookups: jot down small questions for 10 minutes, then check browser/docs in one single pass.".into(),
+            ]
+        } else {
+            Vec::new()
+        };
         return Some(AnalysisResponse {
             lens: QueryLens::FocusRhythm,
             style: "chat",
-            diagnosis: "Zooming In · Quick Re-Checks".into(),
+            diagnosis: if wants_resolution {
+                "Resolving · Quick Re-Checks".into()
+            } else {
+                "Zooming In · Quick Re-Checks".into()
+            },
             confidence_pct: conf_pct,
             headline: format!(
                 "A **quick check** is when you return to the same app or site for **under 30 seconds** within 10 minutes of leaving it. You logged **{}** of them — led by **{}**.",
@@ -1934,10 +2240,10 @@ fn build_targeted_followup_response(
                 format!("Median uninterrupted focus run: {} (vs. proven peak {}).", fmt_dur(d.focus_median_secs), fmt_dur(d.focus_longest_secs)),
                 format!("Average single-place episode length: {}.", fmt_dur(d.avg_live_episode_secs)),
             ],
-            actions: Vec::new(),
+            actions,
             visuals: vec![build_checks_visual(d)],
             follow_ups: vec![
-                "How do I cut down those quick checks?".into(),
+                "How do I stretch my median focus run?".into(),
                 "Are you sure about that?".into(),
             ],
         });
@@ -1994,40 +2300,6 @@ fn build_targeted_followup_response(
         });
     }
 
-    // Specific time-of-day window follow-up ("why Late Night?", "what about Afternoon?")
-    for (idx, key) in [(0usize, "morning"), (1, "afternoon"), (2, "evening"), (3, "late night")] {
-        if norm.contains(key) || (idx == 3 && norm.contains("night")) {
-            let w = &d.windows[idx];
-            return Some(AnalysisResponse {
-                lens: QueryLens::FocusRhythm,
-                style: "chat",
-                diagnosis: format!("Zooming In · {}", w.label),
-                confidence_pct: conf_pct,
-                headline: if w.attended_secs >= 15.0 {
-                    format!(
-                        "During **{}**, you logged **{}** of attended time: **{}%** deep intentional work ({}) vs. **{}%** passive drift ({}).",
-                        w.label,
-                        fmt_dur(w.attended_secs),
-                        pct(w.deep_secs, w.attended_secs),
-                        fmt_dur(w.deep_secs),
-                        pct(w.waste_secs, w.attended_secs),
-                        fmt_dur(w.waste_secs)
-                    )
-                } else {
-                    format!("You have almost no tracked activity in **{}** ({}) in this window.", w.label, fmt_dur(w.attended_secs))
-                },
-                slm_note: None,
-                evidence: Vec::new(),
-                actions: Vec::new(),
-                visuals: d.build_visuals(QueryLens::FocusRhythm).into_iter().take(1).collect(),
-                follow_ups: vec![
-                    "Compare all 4 windows of my day".into(),
-                    "How do I protect my best window?".into(),
-                ],
-            });
-        }
-    }
-
     // "What do you mean by <previous diagnosis>?"
     if contains_any(&norm, &["what do you mean", "what does that mean", "why did you call me", "why did you say"]) {
         let diag = last_asst.diagnosis.as_deref().unwrap_or("that summary");
@@ -2046,13 +2318,60 @@ fn build_targeted_followup_response(
                 fmt_dur(d.focus_median_secs),
                 fmt_dur(d.focus_longest_secs)
             ),
-            slm_note: Some(format!("Directly following up on: “{}”", last_asst.content.chars().take(160).collect::<String>())),
+            slm_note: Some(format!("Directly following up on: “{}”", truncate_words(&last_asst.content, 160))),
             evidence: Vec::new(),
             actions: Vec::new(),
             visuals: Vec::new(),
             follow_ups: vec![
                 "Are you sure about that?".into(),
                 "Give me one concrete action from that".into(),
+            ],
+        });
+    }
+
+    // Fallback: user pasted/referenced another specific bullet from the previous answer
+    if let Some(snippet) = matched_snippet {
+        let anchor = d.top_deep_sources.first().map(|s| s.name.as_str()).unwrap_or("your primary work app");
+        let sink = d.top_waste_sources.first().map(|s| s.name.as_str()).unwrap_or("social feeds");
+        let headline = if wants_resolution {
+            format!(
+                "To address **“{}”** based on your {} tracked history ({}% deep focus, {}% drift):",
+                truncate_words(&snippet, 120),
+                fmt_dur(d.total_attended_secs),
+                pct(d.deep_secs, d.total_attended_secs),
+                pct(d.waste_secs, d.total_attended_secs)
+            )
+        } else {
+            format!(
+                "Zooming in on **“{}”**: across {} tracked history, you're at **{}%** deep focus with a **{}** median run (peak **{}**) and **{}** quick checks.",
+                truncate_words(&snippet, 120),
+                fmt_dur(d.total_attended_secs),
+                pct(d.deep_secs, d.total_attended_secs),
+                fmt_dur(d.focus_median_secs),
+                fmt_dur(d.focus_longest_secs),
+                d.checks_count
+            )
+        };
+        return Some(AnalysisResponse {
+            lens,
+            style: "chat",
+            diagnosis: if wants_resolution { "Targeted Fix".into() } else { "Zooming In".into() },
+            confidence_pct: conf_pct,
+            headline,
+            slm_note: None,
+            evidence: Vec::new(),
+            actions: if wants_resolution {
+                vec![
+                    format!("Protect your {} window for `{anchor}` and keep `{sink}` out of your active browser window.", d.peak_focus_window.unwrap_or("peak focus")),
+                    format!("Aim for one 15-minute uninterrupted run before allowing any app switch (lifting your {} median toward your {} peak).", fmt_dur(d.focus_median_secs), fmt_dur(d.focus_longest_secs)),
+                ]
+            } else {
+                Vec::new()
+            },
+            visuals: Vec::new(),
+            follow_ups: vec![
+                "Give me a lighter alternative".into(),
+                "Summarize that in one sentence".into(),
             ],
         });
     }
@@ -2959,14 +3278,19 @@ fn build_waste_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysis
     let headline = if let Some(top) = d.top_waste_sources.first() {
         if d.waste_secs >= 60.0 || waste_pct >= 8 {
             format!(
-                "You lose {} ({}% of your {} tracked time) to low-intent drift — led by {} ({}, {} episodes{}).",
+                "You lose {} ({}% of your {} tracked time) to low-intent drift — led by {} ({}, {} episode{}{}).",
                 fmt_dur(d.waste_secs),
                 waste_pct,
                 fmt_dur(d.total_attended_secs),
                 top.name,
                 fmt_dur(top.secs),
                 top.episodes,
-                if top.checks > 0 { format!(", {} quick <30s re-checks", top.checks) } else { String::new() }
+                if top.episodes == 1 { "" } else { "s" },
+                if top.checks > 0 {
+                    format!(", {} quick <30s re-check{}", top.checks, if top.checks == 1 { "" } else { "s" })
+                } else {
+                    String::new()
+                }
             )
         } else {
             format!(
@@ -2976,15 +3300,20 @@ fn build_waste_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysis
                 fmt_dur(d.total_attended_secs),
                 top.name,
                 fmt_dur(top.secs),
-                if top.checks > 0 { format!(", {} quick checks", top.checks) } else { String::new() }
+                if top.checks > 0 {
+                    format!(", {} quick check{}", top.checks, if top.checks == 1 { "" } else { "s" })
+                } else {
+                    String::new()
+                }
             )
         }
     } else {
         format!(
-            "Almost none of your {} tracked history is passive waste ({}% FeedSkimming, {} quick re-checks).",
+            "Almost none of your {} tracked history is passive waste ({}% FeedSkimming, {} quick re-check{}).",
             fmt_dur(d.total_attended_secs),
             waste_pct,
-            d.checks_count
+            d.checks_count,
+            if d.checks_count == 1 { "" } else { "s" }
         )
     };
 
@@ -2996,7 +3325,11 @@ fn build_waste_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysis
             .take(3)
             .map(|s| {
                 let intent_str = s.primary_intent.map(|i| format!(" · {}", i.name())).unwrap_or_default();
-                let chk = if s.checks > 0 { format!(", {} checks", s.checks) } else { String::new() };
+                let chk = if s.checks > 0 {
+                    format!(", {} check{}", s.checks, if s.checks == 1 { "" } else { "s" })
+                } else {
+                    String::new()
+                };
                 format!("{} — {} ({:.0}%{}{})", s.name, fmt_dur(s.secs), s.share * 100.0, intent_str, chk)
             })
             .collect();
@@ -3056,8 +3389,11 @@ fn build_waste_response(decider: &dyn DecisionModel, d: &TwinDigest) -> Analysis
     }
     if let Some(sw) = d.switch_triggers.first() {
         actions.push(format!(
-            "Add a 10-second pause rule before leaving `{}` for `{}` — that single reflex caused {} broken runs.",
-            sw.from, sw.to, sw.count
+            "Add a 10-second pause rule before leaving `{}` for `{}` — that single reflex caused {} broken run{}.",
+            sw.from,
+            sw.to,
+            sw.count,
+            if sw.count == 1 { "" } else { "s" }
         ));
     }
     if actions.is_empty() {
@@ -3840,5 +4176,17 @@ mod tests {
         let off = analyze_question_with_history(&StubDecider, &digest, "what's the weather today?", &history);
         assert_eq!(off.style, "chat");
         assert!(off.visuals.is_empty());
+
+        // 8. Pasting a specific Evidence line and asking how to resolve it must NOT repeat Time-Leak Audit
+        let late_fix = analyze_question_with_history(
+            &StubDecider,
+            &digest,
+            "how to resolve this issue: Time-of-day vulnerability: highest distraction share occurs in Late Night (00–06).",
+            &history,
+        );
+        assert!(late_fix.diagnosis.contains("Resolving") && late_fix.diagnosis.contains("Late Night"), "{}", late_fix.diagnosis);
+        assert!(late_fix.headline.contains("Late Night (00–06)"), "{}", late_fix.headline);
+        assert!(late_fix.actions.len() >= 2);
+        assert_eq!(truncate_words("Time-of-day vulnerability: highest distraction", 28), "Time-of-day vulnerability…");
     }
 }
